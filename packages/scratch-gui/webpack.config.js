@@ -164,6 +164,13 @@ const distStandaloneConfig = baseConfig.clone()
 const buildConfig = baseConfig.clone()
     .enableDevServer(process.env.PORT || 8601)
     .merge({
+        devServer: {
+            proxy: [{
+                context: ['/jtS3H'],
+                target: 'http://localhost:5963',
+                ws: true
+            }]
+        },
         entry: {
             gui: './src/playground/index.jsx',
             guistandalone: './src/playground/standalone.jsx',

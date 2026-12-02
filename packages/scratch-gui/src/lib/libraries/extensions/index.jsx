@@ -49,7 +49,100 @@ import gdxforConnectionSmallIconURL from './gdxfor/gdxfor-small.svg';
 import faceSensingIconURL from './faceSensing/faceSensing.png';
 import faceSensingInsetIconURL from './faceSensing/faceSensing-small.svg';
 
+import jtTelloIconURL from './jttello/jttello.png';
+import jtTelloInsetIconURL from './jttello/jttello-small.png';
+import jtMeshIconURL from './jtmesh/jtmesh.png';
+import jtMeshInsetIconURL from './jtmesh/jtmesh-small.png';
+
 export default [
+    {
+        name: (
+            <FormattedMessage
+                defaultMessage="jtTello"
+                description="Name for the 'jtTello' extension"
+                id="gui.extension.jttello.name"
+            />
+        ),
+        extensionId: 'jttello',
+        collaborator: 'jtLab, Hokkaido Information University.',
+        iconURL: jtTelloIconURL,
+        insetIconURL: jtTelloInsetIconURL,
+        description: (
+            <FormattedMessage
+                defaultMessage="Tello Controller"
+                description="Description for the 'jtTello' extension"
+                id="gui.extension.jttello.description"
+            />
+        ),
+        internetConnectionRequired: true,
+        featured: true
+    },
+    {
+        name: (
+            <FormattedMessage
+                defaultMessage="jtHTTP"
+                description="Name for the 'jtHTTP' extension"
+                id="gui.extension.jthttp.name"
+            />
+        ),
+        extensionId: 'jthttp',
+        collaborator: 'jtLab, Hokkaido Information University',
+        iconURL: jtMeshIconURL,
+        insetIconURL: jtMeshInsetIconURL,
+        description: (
+            <FormattedMessage
+                defaultMessage="jtLab HTTP Connector"
+                description="Description for the 'jtHTTP' extension"
+                id="gui.extension.jthttp.description"
+            />
+        ),
+        internetConnectionRequired: true,
+        featured: true
+    },
+    {
+        name: (
+            <FormattedMessage
+                defaultMessage="jtMesh"
+                description="Name for the 'jtMesh' extension"
+                id="gui.extension.jtmesh.name"
+            />
+        ),
+        extensionId: 'jtmesh',
+        collaborator: 'jtLab, Hokkaido Information University',
+        iconURL: jtMeshIconURL,
+        insetIconURL: jtMeshInsetIconURL,
+        description: (
+            <FormattedMessage
+                defaultMessage="Scratch Mesh (Remote Sensors Protocol) client/server"
+                description="Description for the 'jtMesh' extension"
+                id="gui.extension.jtmesh.description"
+            />
+        ),
+        internetConnectionRequired: true,
+        featured: true
+    },
+    {
+        name: (
+            <FormattedMessage
+                defaultMessage="jtV2micro:bit"
+                description="Name for the 'jtV2micro:bit' extension"
+                id="gui.extension.jtv2microbit.name"
+            />
+        ),
+        extensionId: 'jtv2microbit',
+        collaborator: 'jtLab, Hokkaido Information University',
+        iconURL: microbitIconURL,
+        insetIconURL: microbitInsetIconURL,
+        description: (
+            <FormattedMessage
+                defaultMessage="Yet another unofficial micro:bit v2.0 extention"
+                description="Description for the 'jtV2micro:bit' extension"
+                id="gui.extension.jtv2microbit.description"
+            />
+        ),
+        bluetoothRequired: true,
+        featured: true
+    },
     {
         name: (
             <FormattedMessage
