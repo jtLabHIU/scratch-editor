@@ -578,7 +578,8 @@ const parseScratchObject = function (object, runtime, extensions, topLevel, zip,
                 getVariableId(variable.name, Variable.SCALAR_TYPE),
                 variable.name,
                 Variable.SCALAR_TYPE,
-                isCloud
+                isCloud,
+                runtime
             );
             if (isCloud) runtime.addCloudVariable();
             newVariable.value = variable.value;
@@ -671,7 +672,8 @@ const parseScratchObject = function (object, runtime, extensions, topLevel, zip,
                 getVariableId(list.listName, Variable.LIST_TYPE),
                 list.listName,
                 Variable.LIST_TYPE,
-                false
+                false,
+                runtime
             );
             newVariable.value = list.contents;
             target.variables[newVariable.id] = newVariable;
@@ -800,7 +802,8 @@ const parseScratchObject = function (object, runtime, extensions, topLevel, zip,
                         msgId,
                         msgName,
                         Variable.BROADCAST_MESSAGE_TYPE,
-                        false
+                        false,
+                        runtime
                     );
                     target.variables[newMsg.id] = newMsg;
                 }

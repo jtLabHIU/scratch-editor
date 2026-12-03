@@ -1197,7 +1197,8 @@ const parseScratchObject = function (object, runtime, extensions, zip, assets) {
                 varId, // var id is the index of the variable desc array in the variables obj
                 variable[0], // name of the variable
                 Variable.SCALAR_TYPE, // type of the variable
-                isCloud
+                isCloud,
+                runtime
             );
             if (isCloud) runtime.addCloudVariable();
             newVariable.value = variable[1];
@@ -1211,7 +1212,8 @@ const parseScratchObject = function (object, runtime, extensions, zip, assets) {
                 listId,
                 list[0],
                 Variable.LIST_TYPE,
-                false
+                false,
+                runtime
             );
             newList.value = list[1];
             target.variables[newList.id] = newList;
@@ -1224,7 +1226,8 @@ const parseScratchObject = function (object, runtime, extensions, zip, assets) {
                 broadcastId,
                 broadcast,
                 Variable.BROADCAST_MESSAGE_TYPE,
-                false
+                false,
+                runtime
             );
             // no need to explicitly set the value, variable constructor
             // sets the value to the same as the name for broadcast msgs

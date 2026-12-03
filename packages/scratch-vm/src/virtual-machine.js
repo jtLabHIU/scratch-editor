@@ -45,6 +45,9 @@ const CORE_EXTENSIONS = [
 class VirtualMachine extends EventEmitter {
     constructor () {
         super();
+        centralDispatch.setService('vm', this).catch(e => {
+            log.error(`Failed to register vm service: ${JSON.stringify(e)}`);
+        });
 
         /**
          * VM runtime, to store blocks, I/O devices, sprites/targets, etc.
@@ -168,6 +171,10 @@ class VirtualMachine extends EventEmitter {
         this.flyoutBlockListener = this.flyoutBlockListener.bind(this);
         this.monitorBlockListener = this.monitorBlockListener.bind(this);
         this.variableListener = this.variableListener.bind(this);
+
+        this.on('VM_CALL', () => {
+            log.info('VM_CALL received.');
+        });
     }
 
     /**

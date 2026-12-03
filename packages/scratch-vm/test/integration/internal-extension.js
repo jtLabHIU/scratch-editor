@@ -4,6 +4,7 @@ const Worker = require('tiny-worker');
 const BlockType = require('../../src/extension-support/block-type');
 
 const dispatch = require('../../src/dispatch/central-dispatch');
+const log = require('../../src/util/log');
 const VirtualMachine = require('../../src/virtual-machine');
 
 const Sprite = require('../../src/sprites/sprite');
@@ -50,6 +51,22 @@ class TestInternalExtension {
         return [1, 2, 3, 4, 6];
     }
 }
+
+test('register VM dispatch service and VM_CALL listener', t => {
+    const vm = new VirtualMachine();
+    const originalLogInfo = log.info;
+    const messages = [];
+    try {
+        log.info = (...args) => messages.push(args);
+        t.equal(dispatch.services.vm === vm, true);
+        t.equal(dispatch.callSync('vm', 'emit', 'VM_CALL'), true);
+    } finally {
+        log.info = originalLogInfo;
+        vm.runtime.ioDevices.helper.close();
+    }
+    t.same(messages, [['VM_CALL received.']]);
+    t.end();
+});
 
 test('internal extension', t => {
     const vm = new VirtualMachine();
@@ -124,4 +141,86 @@ test('load sync', t => {
     t.equal(vm.runtime._blockInfo[0].blocks[1].info.func(), 'Stage');
 
     t.end();
+});
+
+test('load jtMesh and dispatch a command through the helper', async t => {
+    const vm = new VirtualMachine();
+    const requests = [];
+    vm.runtime.ioDevices.helper.request = (...args) => {
+        requests.push(args);
+        return Promise.resolve({commID: 1, result: true, message: 'ok'});
+    };
+    try {
+        vm.extensionManager.loadExtensionIdSync('jtmesh');
+        t.ok(vm.extensionManager.isExtensionLoaded('jtmesh'));
+        const connect = vm.runtime.getOpcodeFunction('jtmesh_connectMesh');
+        t.type(connect, 'function');
+        t.equal(await connect({HOST: '127.0.0.1'}), 'ok');
+        t.same(requests, [['connect 127.0.0.1', 'mesh']]);
+    } finally {
+        vm.runtime.ioDevices.helper.close();
+    }
+});
+
+test('load jtV2microbit separately from jtMesh', async t => {
+    const vm = new VirtualMachine();
+    const requests = [];
+    vm.runtime.ioDevices.helper.request = (...args) => {
+        requests.push(args);
+        return Promise.resolve({commID: 1, result: true, message: 'ok'});
+    };
+    vm.runtime.ioDevices.helper.getMeshSensorValue = name => ({value: name === 'slider' ? 42 : null});
+    try {
+        vm.extensionManager.loadExtensionIdSync('jtmesh');
+        vm.extensionManager.loadExtensionIdSync('jtv2microbit');
+        t.ok(vm.extensionManager.isExtensionLoaded('jtv2microbit'));
+        const connect = vm.runtime.getOpcodeFunction('jtv2microbit_connectMesh');
+        const sensor = vm.runtime.getOpcodeFunction('jtv2microbit_getSensorUpdate');
+        const meshIP = vm.runtime.getOpcodeFunction('jtmesh_showIPAddress');
+        t.type(connect, 'function');
+        t.type(sensor, 'function');
+        t.equal(await connect({HOST: '127.0.0.1'}), 'ok');
+        t.same(requests, [['connect 127.0.0.1', 'mesh']]);
+        t.equal(sensor({TARGET: 'slider'}), 42);
+        t.equal(meshIP(), null);
+    } finally {
+        vm.runtime.ioDevices.helper.close();
+    }
+});
+
+test('load jtTello and dispatch commands through the helper', async t => {
+    const vm = new VirtualMachine();
+    const requests = [];
+    vm.runtime.ioDevices.helper.request = (...args) => {
+        requests.push(args);
+        return Promise.resolve({commID: requests.length, result: true, message: 'ok'});
+    };
+    try {
+        vm.extensionManager.loadExtensionIdSync('jttello');
+        t.ok(vm.extensionManager.isExtensionLoaded('jttello'));
+        const connect = vm.runtime.getOpcodeFunction('jttello_connect');
+        const battery = vm.runtime.getOpcodeFunction('jttello_battery');
+        const status = vm.runtime.getOpcodeFunction('jttello_status_bat');
+        const lastResult = vm.runtime.getOpcodeFunction('jttello_lastResult');
+        t.type(connect, 'function');
+        t.type(battery, 'function');
+        t.type(status, 'function');
+        t.type(lastResult, 'function');
+        t.equal(await connect({TELLOID: 'TEST'}), 'ok');
+        t.equal(await battery(), 'ok');
+        t.equal(await status(), 'ok');
+        t.equal(lastResult(), true);
+        t.same(requests, [
+            [
+                'addDevice {"name":"TEST","ssid":"TELLO-TEST","mac":"TEST","ip":"","port":{"udp":8889},' +
+                    '"via":{"udp":8889},"downstream":[{"udp":8890},{"udp":11111}]}',
+                'module'
+            ],
+            ['connect TEST', 'module'],
+            ['battery?', 'tello'],
+            ['bat', 'tello', 'status']
+        ]);
+    } finally {
+        vm.runtime.ioDevices.helper.close();
+    }
 });

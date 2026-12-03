@@ -79,6 +79,7 @@ class Scratch3EventBlocks {
     }
 
     broadcast (args, util) {
+        this.runtime.ioDevices.helper.onBroadcast(args.BROADCAST_OPTION.name);
         const broadcastVar = util.runtime.getTargetForStage().lookupBroadcastMsg(
             args.BROADCAST_OPTION.id, args.BROADCAST_OPTION.name);
         if (broadcastVar) {
@@ -91,6 +92,7 @@ class Scratch3EventBlocks {
 
     broadcastAndWait (args, util) {
         if (!util.stackFrame.broadcastVar) {
+            this.runtime.ioDevices.helper.onBroadcast(args.BROADCAST_OPTION.name);
             util.stackFrame.broadcastVar = util.runtime.getTargetForStage().lookupBroadcastMsg(
                 args.BROADCAST_OPTION.id, args.BROADCAST_OPTION.name);
         }

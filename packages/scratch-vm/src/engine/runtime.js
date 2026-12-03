@@ -23,6 +23,7 @@ const fetchWithTimeout = require('../util/fetch-with-timeout');
 // Virtual I/O devices.
 const Clock = require('../io/clock');
 const Cloud = require('../io/cloud');
+const Helper = require('../io/helper');
 const Keyboard = require('../io/keyboard');
 const Mouse = require('../io/mouse');
 const MouseWheel = require('../io/mouseWheel');
@@ -344,6 +345,7 @@ class Runtime extends EventEmitter {
         this.ioDevices = {
             clock: new Clock(this),
             cloud: new Cloud(this),
+            helper: new Helper(this),
             keyboard: new Keyboard(this),
             mouse: new Mouse(this),
             mouseWheel: new MouseWheel(this),
@@ -2695,7 +2697,7 @@ class Runtime extends EventEmitter {
         const varType = (typeof optVarType === 'string') ? optVarType : Variable.SCALAR_TYPE;
         const allVariableNames = this.getAllVarNamesOfType(varType);
         const newName = StringUtil.unusedName(variableName, allVariableNames);
-        const variable = new Variable(optVarId || uid(), newName, varType);
+        const variable = new Variable(optVarId || uid(), newName, varType, void 0, this);
         const stage = this.getTargetForStage();
         stage.variables[variable.id] = variable;
         return variable;

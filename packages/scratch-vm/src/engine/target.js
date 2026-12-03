@@ -126,7 +126,7 @@ class Target extends EventEmitter {
         if (variable) return variable;
 
         // No variable with this name exists - create it locally.
-        const newVariable = new Variable(id, name, Variable.SCALAR_TYPE, false);
+        const newVariable = new Variable(id, name, Variable.SCALAR_TYPE, false, this.runtime);
         this.variables[id] = newVariable;
         return newVariable;
     }
@@ -249,7 +249,7 @@ class Target extends EventEmitter {
         if (list) return list;
 
         // No variable with this name exists - create it locally.
-        const newList = new Variable(id, name, Variable.LIST_TYPE, false);
+        const newList = new Variable(id, name, Variable.LIST_TYPE, false, this.runtime);
         this.variables[id] = newList;
         return newList;
     }
@@ -265,7 +265,7 @@ class Target extends EventEmitter {
      */
     createVariable (id, name, type, isCloud) {
         if (!Object.prototype.hasOwnProperty.call(this.variables, id)) {
-            const newVariable = new Variable(id, name, type, false);
+            const newVariable = new Variable(id, name, type, false, this.runtime);
             if (isCloud && this.isStage && this.runtime.canAddCloudVariable()) {
                 newVariable.isCloud = true;
                 this.runtime.addCloudVariable();
@@ -414,7 +414,8 @@ class Target extends EventEmitter {
                 optKeepOriginalId ? id : null, // conditionally keep original id or generate a new one
                 originalVariable.name,
                 originalVariable.type,
-                originalVariable.isCloud
+                originalVariable.isCloud,
+                this.runtime
             );
             if (newVariable.type === Variable.LIST_TYPE) {
                 newVariable.value = originalVariable.value.slice(0);
@@ -595,7 +596,7 @@ class Target extends EventEmitter {
         if (existingLocalVar) {
             newVarId = existingLocalVar.id;
         } else {
-            const newVar = new Variable(null, varName, varType);
+            const newVar = new Variable(null, varName, varType, void 0, sprite.runtime);
             newVarId = newVar.id;
             sprite.variables[newVarId] = newVar;
         }

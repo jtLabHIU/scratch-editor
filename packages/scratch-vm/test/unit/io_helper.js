@@ -1,5 +1,8 @@
 const test = require('tap').test;
 const Helper = require('../../src/io/helper');
+const Runtime = require('../../src/engine/runtime');
+const Target = require('../../src/engine/target');
+const Variable = require('../../src/engine/variable');
 const log = require('../../src/util/log');
 
 class MockWebSocket {
@@ -33,6 +36,46 @@ test('helper connection lifecycle', async suite => {
     global.WebSocket = MockWebSocket;
     suite.teardown(() => {
         global.WebSocket = originalWebSocket;
+    });
+
+    await suite.test('variable assignment sends a sensor update through the runtime helper', async t => {
+        const runtime = new Runtime();
+        const helper = runtime.ioDevices.helper;
+        const target = new Target(runtime);
+        const requests = [];
+        helper.request = (...args) => requests.push(args);
+        try {
+            MockWebSocket.instances.at(-1).emit('open');
+            target.createVariable('id', 'score', Variable.SCALAR_TYPE, false);
+            target.variables.id.value = 42;
+            t.same(requests, [['sensor-update "score" "42"', 'mesh']]);
+        } finally {
+            helper.close();
+        }
+    });
+
+    await suite.test('runtime registers an independent helper with its own connection', async t => {
+        const first = new Runtime();
+        const second = new Runtime();
+        const firstSocket = MockWebSocket.instances.at(-2);
+        const secondSocket = MockWebSocket.instances.at(-1);
+        try {
+            t.ok(first.ioDevices.helper instanceof Helper);
+            t.ok(second.ioDevices.helper instanceof Helper);
+            t.not(first.ioDevices.helper, second.ioDevices.helper);
+            t.equal(firstSocket.url, 'ws://localhost:5963/jtS3H');
+            t.equal(secondSocket.url, 'ws://localhost:5963/jtS3H');
+            firstSocket.emit('open');
+            secondSocket.emit('open');
+            firstSocket.emit('message', {
+                data: JSON.stringify({commID: -1, message: 'sensor-update', key: 'test', value: 42})
+            });
+            t.equal(first.ioDevices.helper.meshSensors.test, 42);
+            t.notOk(Object.prototype.hasOwnProperty.call(second.ioDevices.helper.meshSensors, 'test'));
+        } finally {
+            if (first.ioDevices.helper) first.ioDevices.helper.close();
+            if (second.ioDevices.helper) second.ioDevices.helper.close();
+        }
     });
 
     await suite.test('shares a pending connection and reconnects after close', async t => {

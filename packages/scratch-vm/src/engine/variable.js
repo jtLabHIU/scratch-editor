@@ -12,26 +12,39 @@ class Variable {
      * @param {string} name Name of the variable.
      * @param {string} type Type of the variable, one of '' or 'list'
      * @param {boolean} isCloud Whether the variable is stored in the cloud.
+     * @param {Runtime} [runtime] Runtime owning the variable, if any.
      * @class
      */
-    constructor (id, name, type, isCloud) {
+    constructor (id, name, type, isCloud, runtime) {
         this.id = id || uid();
         this.name = name;
         this.type = type;
         this.isCloud = isCloud;
+        let value;
         switch (this.type) {
         case Variable.SCALAR_TYPE:
-            this.value = 0;
+            value = 0;
             break;
         case Variable.LIST_TYPE:
-            this.value = [];
+            value = [];
             break;
         case Variable.BROADCAST_MESSAGE_TYPE:
-            this.value = this.name;
+            value = this.name;
             break;
         default:
             throw new Error(`Invalid variable type: ${this.type}`);
         }
+        Object.defineProperty(this, 'value', {
+            enumerable: true,
+            configurable: true,
+            get () {
+                return value;
+            },
+            set (newValue) {
+                value = newValue;
+                if (runtime) runtime.ioDevices.helper.onChangeVariable(this);
+            }
+        });
     }
 
     toXML (isLocal) {
