@@ -12,3 +12,20 @@ test('the editor loads and the Backpack header is visible', async ({page}) => {
     await expect(page.getByText('Backpack', {exact: true})).toBeVisible();
     expect(pageErrors, 'uncaught exceptions during editor load').toEqual([]);
 });
+
+test('selecting jtMesh adds its blocks when jtHTTP is also listed', async ({page}) => {
+    await page.routeWebSocket('ws://localhost:5963/jtS3H', socket => socket.close());
+    await page.goto('index.html');
+    await page.getByRole('button', {name: 'Add Extension'}).click();
+
+    const http = page.getByRole('button', {name: /jtHTTP/});
+    const mesh = page.getByRole('button', {name: /jtMesh/});
+    const httpIcon = await http.locator('img').first()
+        .getAttribute('src');
+    const meshIcon = await mesh.locator('img').first()
+        .getAttribute('src');
+    expect(httpIcon).not.toBe(meshIcon);
+
+    await mesh.click();
+    await expect(page.getByText('Host Mesh', {exact: true})).toBeVisible();
+});

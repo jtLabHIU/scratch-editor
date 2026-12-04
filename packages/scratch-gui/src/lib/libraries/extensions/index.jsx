@@ -51,6 +51,8 @@ import faceSensingInsetIconURL from './faceSensing/faceSensing-small.svg';
 
 import jtTelloIconURL from './jttello/jttello.png';
 import jtTelloInsetIconURL from './jttello/jttello-small.png';
+import jtHTTPIconURL from './jthttp/jthttp.png';
+import jtHTTPInsetIconURL from './jthttp/jthttp-small.png';
 import jtMeshIconURL from './jtmesh/jtmesh.png';
 import jtMeshInsetIconURL from './jtmesh/jtmesh-small.png';
 
@@ -87,8 +89,8 @@ export default [
         ),
         extensionId: 'jthttp',
         collaborator: 'jtLab, Hokkaido Information University',
-        iconURL: jtMeshIconURL,
-        insetIconURL: jtMeshInsetIconURL,
+        iconURL: jtHTTPIconURL,
+        insetIconURL: jtHTTPInsetIconURL,
         description: (
             <FormattedMessage
                 defaultMessage="jtLab HTTP Connector"
