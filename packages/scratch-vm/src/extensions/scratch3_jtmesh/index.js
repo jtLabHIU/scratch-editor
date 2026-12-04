@@ -49,6 +49,7 @@ class Scratch3jtmesh {
          * @type {Helper}
          */
         this._client = this.runtime.ioDevices.helper;
+        this._connectionGeneration = this._client.connectionGeneration;
 
         /**
          * internal status
@@ -146,14 +147,28 @@ class Scratch3jtmesh {
         };
     }
 
+    _syncConnection(){
+        if(this._connectionGeneration !== this._client.connectionGeneration){
+            this._connectionGeneration = this._client.connectionGeneration;
+            this._status.serverRunning = false;
+            this._status.connected = false;
+            this._status.ip = null;
+        }
+    }
+
     startMeshServer(){
+        this._syncConnection();
         if(this._status.serverRunning){
             return 'server is already running'
         } else if(this._status.connected){
             return 'this client is already connected to other Mesh Server';
         }else{
+            const generation = this._connectionGeneration;
             return this._client.request('start', 'mesh')
             .then( result => {
+                this._syncConnection();
+                if(generation !== this._connectionGeneration) return 'helper disconnected';
+                if(!result) result = {result: false, message: 'helper request failed'};
                 console.log('startMeshServer result:', result);
                 this._lastResponse = result;
                 if(result.result){
@@ -166,11 +181,16 @@ class Scratch3jtmesh {
     }
 
     connectMesh(args){
+        this._syncConnection();
         if(this._status.serverRunning){
             return 'server is already running on this host'
         } else {
+            const generation = this._connectionGeneration;
             return this._client.request('connect ' + args.HOST, 'mesh')
             .then( result => {
+                this._syncConnection();
+                if(generation !== this._connectionGeneration) return 'helper disconnected';
+                if(!result) result = {result: false, message: 'helper request failed'};
                 console.log('connect result:', result);
                 this._lastResponse = result;
                 if(result.result){
@@ -186,8 +206,13 @@ class Scratch3jtmesh {
     }
 
     stopMesh(){
+        this._syncConnection();
+        const generation = this._connectionGeneration;
         return this._client.request('terminate', 'mesh')
         .then( result => {
+            this._syncConnection();
+            if(generation !== this._connectionGeneration) return 'helper disconnected';
+            if(!result) result = {result: false, message: 'helper request failed'};
             console.log('terminate result:', result);
             this._lastResponse = result;
             if(result.result){
@@ -200,6 +225,7 @@ class Scratch3jtmesh {
     }
 
     showIPAddress(){
+        this._syncConnection();
         return this._status.ip;
     }
 

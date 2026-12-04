@@ -28,6 +28,9 @@ class Helper extends JSONRPC{
         this._lastConnectionURL = null;
         this._connecting = null;
         this._finishConnection = null;
+        this._reconnectEnabled = true;
+        this._reconnectTimer = null;
+        this._connectionGeneration = 0;
 
         this._watchdogTerminater = false;
         this._responseBuffer = [];
@@ -43,6 +46,10 @@ class Helper extends JSONRPC{
      */
     isOpen(){
         return Boolean(this._comm.sock && this._comm.sock.readyState === WebSocket.OPEN);
+    }
+
+    get connectionGeneration(){
+        return this._connectionGeneration;
     }
 
     /**
@@ -80,6 +87,9 @@ class Helper extends JSONRPC{
      * @returns {Promise} - returns true if successed
      */
     open(param){
+        this._reconnectEnabled = true;
+        clearTimeout(this._reconnectTimer);
+        this._reconnectTimer = null;
         if(this.isOpen()){
             return Promise.resolve(true);
         }
@@ -103,13 +113,15 @@ class Helper extends JSONRPC{
             this._lastConnectionURL = socket.url;
         }catch(exception){
             log.error('unable to open WebSocket for helper:', url, exception);
+            this._scheduleReconnect();
             return Promise.resolve(false);
         }
         this._comm.sock = socket;
         this._connecting = new Promise(resolve => {
             const timer = setTimeout(() => {
                 log.error('helper WebSocket connection timed out:', url);
-                this.close();
+                this._disconnect(socket);
+                this._scheduleReconnect();
             }, 5000);
             this._finishConnection = result => {
                 clearTimeout(timer);
@@ -125,23 +137,57 @@ class Helper extends JSONRPC{
             socket.addEventListener('close', () => {
                 if(this._comm.sock !== socket) return;
                 this._comm.sock = null;
+                this._connectionGeneration++;
+                this._meshSensors = {};
                 if(this._finishConnection){
                     log.error('helper WebSocket closed before connecting:', url);
                     this._finishConnection(false);
                 }else{
                     log.log('helper WebSocket closed:', url);
                 }
+                this._scheduleReconnect();
             });
             socket.addEventListener('error', event => {
                 if(this._comm.sock !== socket) return;
                 log.error('helper WebSocket error:', url, event);
-                if(this._finishConnection) this.close();
+                if(this._finishConnection){
+                    this._disconnect(socket);
+                    this._scheduleReconnect();
+                }
             });
             socket.addEventListener('message', event => {
                 if(this._comm.sock === socket) this._onMessage(event);
             });
         });
         return this._connecting;
+    }
+
+    _scheduleReconnect(){
+        if(!this._reconnectEnabled || this._reconnectTimer !== null) return;
+        this._reconnectTimer = setTimeout(() => {
+            this._reconnectTimer = null;
+            if(this._reconnectEnabled) this.open();
+        }, 1000);
+        if(this._reconnectTimer && typeof this._reconnectTimer.unref === 'function'){
+            this._reconnectTimer.unref();
+        }
+    }
+
+    _disconnect(socket){
+        if(this._comm.sock !== socket) return;
+        this._comm.sock = null;
+        if(socket){
+            this._connectionGeneration++;
+            this._meshSensors = {};
+        }
+        if(this._finishConnection) this._finishConnection(false);
+        if(socket){
+            try{
+                socket.close();
+            }catch(e){
+                log.error('unable to close WebSocket for helper:', e);
+            }
+        }
     }
 
     _onMessage(sock){
@@ -217,85 +263,45 @@ class Helper extends JSONRPC{
     }
 
     request(message = 'command', target = 'module', type = 'sync', timeout = null){
-        return new Promise( resolve => {
-            let result = null;
-            let response = null;
-            const interval = 5;
-            let watchdog = null;
-            let timer = timeout;
-            if(timeout === null){
-                if(type == 'async' || type == 'broadcast' || type == 'status'){
-                    timer = 1;
-                }else{
-                    timer = 10000;
-                } 
-            }
-
-            const commID = (++this._comm.id);
-            const req =  commID + ':' + target + ':' + type + ':' + message;
-
-            const waitPromise = new Promise( resolve => {
-                const innerPromise = new Promise( resolve => {
-                    if(this._comm.sock.readyState != WebSocket.OPEN){
-                        //log.log('request: oops readyState is not WebSocket.OPEN');
-                        Promise.resolve(this.close())
-                        .then( (result) => {
-                            Promise.resolve(this.open(LOCATION))
-                            .then( (result) => {
-                                //log.log('reconnect maneuver: init()', result);
-                                resolve(true);
-                            });
-                        });
-                    }else{
-                        resolve(false);
-                    }
-                }).then( (result) => {
-                    //log.log('reconnect maneuver: result', result);
-                    log.log('helper request:', req);
-                    this._comm.sock.send(req);
-                    watchdog = setInterval( () => {
-                        response = this.getResponse(commID)
-                        if(response && response.length){
-                            response = response[0];
-
-                            if(response){
-                                resolve(response);
-                            }
-                            timer = timer - interval;
-                            if(timer<0){
-                                resolve(false);
-                            }
-                        }
-                    }, interval);
-                });
-            }).then( (response) => {
-                clearInterval(watchdog);
-                if(response){
-                    log.log('helper response:',response);
-                } else {
-                    log.log('helper request: response is null');
+        const socket = this._comm.sock;
+        if(!this.isOpen()){
+            log.warn('helper request failed: WebSocket is not connected:', this._lastConnectionURL);
+            return Promise.resolve(false);
+        }
+        const commID = (++this._comm.id);
+        const req = commID + ':' + target + ':' + type + ':' + message;
+        const limit = timeout === null ?
+            ((type === 'async' || type === 'broadcast' || type === 'status') ? 1 : 10000) : timeout;
+        log.log('helper request:', req);
+        try{
+            socket.send(req);
+        }catch(e){
+            log.error('helper request could not be sent:', req, e);
+            return Promise.resolve(false);
+        }
+        return new Promise(resolve => {
+            const deadline = Date.now() + limit;
+            const watchdog = setInterval(() => {
+                const responses = this.getResponse(commID);
+                if(responses && responses.length){
+                    clearInterval(watchdog);
+                    log.log('helper response:', responses[0]);
+                    resolve(responses[0]);
+                }else if(this._comm.sock !== socket || socket.readyState !== WebSocket.OPEN || Date.now() >= deadline){
+                    clearInterval(watchdog);
+                    log.warn('helper request timed out or disconnected:', req);
+                    resolve(false);
                 }
-                resolve(response);
-            }).catch( e => {
-                log.log('helper request() send rejected:', e);
-            });
-        }).then( response => {
-            return response;
+            }, 5);
         });
     }
 
     close(){
         this._watchdogTerminater = true;
-        const socket = this._comm.sock;
-        this._comm.sock = null;
-        if(this._finishConnection) this._finishConnection(false);
-        if(socket){
-            try{
-                socket.close();
-            }catch(e){
-                log.error('unable to close WebSocket for helper:', e);
-            }
-        }
+        this._reconnectEnabled = false;
+        clearTimeout(this._reconnectTimer);
+        this._reconnectTimer = null;
+        this._disconnect(this._comm.sock);
     }
 
 
