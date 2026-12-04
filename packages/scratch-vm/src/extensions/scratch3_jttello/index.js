@@ -2,10 +2,10 @@
  * @file a Scratch3 extention implement for Tello
  *      scaratch3_jttello/index.js
  * @module scratch-vm/src/extension/scartch3_jttello
- * @version 1.01.200808a
+ * @version 1.02.261204a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
  * @license MIT (see 'LICENSE' file)
- * @copyright (C) 2019-2020 jtLab, Hokkaido Information University
+ * @copyright (C) 2019-2026 jtLab, Hokkaido Information University
  */
 
 const ArgumentType = require('../../extension-support/argument-type');
@@ -652,9 +652,9 @@ class Scratch3jttello {
                 MID_DIRECTIONS: {
                     acceptReporters: true,
                     items: [
-                        { text: '下のみ', value: 0 },
-                        { text: '前のみ', value: 1 },
-                        { text: '下前両方', value: 2 }
+                        { text: '下のみ', value: '0' },
+                        { text: '前のみ', value: '1' },
+                        { text: '下前両方', value: '2' }
                     ]
                 }
             },

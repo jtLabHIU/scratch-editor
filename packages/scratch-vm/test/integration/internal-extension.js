@@ -201,14 +201,20 @@ test('load jtTello and dispatch commands through the helper', async t => {
         const connect = vm.runtime.getOpcodeFunction('jttello_connect');
         const battery = vm.runtime.getOpcodeFunction('jttello_battery');
         const status = vm.runtime.getOpcodeFunction('jttello_status_bat');
+        const mdirection = vm.runtime.getOpcodeFunction('jttello_mdirection');
         const lastResult = vm.runtime.getOpcodeFunction('jttello_lastResult');
         t.type(connect, 'function');
         t.type(battery, 'function');
         t.type(status, 'function');
+        t.type(mdirection, 'function');
         t.type(lastResult, 'function');
         t.equal(await connect({TELLOID: 'TEST'}), 'ok');
         t.equal(await battery(), 'ok');
         t.equal(await status(), 'ok');
+        t.equal(await mdirection({MDIRECTION: '0'}), 'ok');
+        t.equal(await mdirection({MDIRECTION: '1'}), 'ok');
+        t.equal(await mdirection({MDIRECTION: '2'}), 'ok');
+        t.equal(await mdirection({MDIRECTION: 2}), 'ok');
         t.equal(lastResult(), true);
         t.same(requests, [
             [
@@ -218,7 +224,11 @@ test('load jtTello and dispatch commands through the helper', async t => {
             ],
             ['connect TEST', 'module'],
             ['battery?', 'tello'],
-            ['bat', 'tello', 'status']
+            ['bat', 'tello', 'status'],
+            ['mdirection 0', 'tello'],
+            ['mdirection 1', 'tello'],
+            ['mdirection 2', 'tello'],
+            ['mdirection 2', 'tello']
         ]);
     } finally {
         vm.runtime.ioDevices.helper.close();
