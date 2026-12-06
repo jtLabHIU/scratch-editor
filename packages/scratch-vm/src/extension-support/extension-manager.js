@@ -15,6 +15,7 @@ const builtinExtensions = {
     // These are the non-core built-in extensions.
     jtmesh: () => require('../extensions/scratch3_jtmesh'),
     jttello: () => require('../extensions/scratch3_jttello'),
+    jthttp: () => require('../extensions/scratch3_jthttp'),
     jtv2microbit: () => require('../extensions/scratch3_jtv2microbit'),
     pen: () => require('../extensions/scratch3_pen'),
     wedo2: () => require('../extensions/scratch3_wedo2'),

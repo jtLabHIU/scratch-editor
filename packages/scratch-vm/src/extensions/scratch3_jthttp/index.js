@@ -2,7 +2,6 @@ const ArgumentType = require('../../extension-support/argument-type');
 const BlockType = require('../../extension-support/block-type');
 const Cast = require('../../util/cast');
 const log = require('../../util/log');
-const nets = require('nets');
 
 /**
  * Icon svg to be displayed at the left edge of each extension block, encoded as a data URI.
@@ -33,14 +32,6 @@ class Scratch3jthttp {
         //this._onTargetCreated = this._onTargetCreated.bind(this);
         //this.runtime.on('targetWasCreated', this._onTargetCreated);
         log.log('constructor invoked.');
-
-        nets(
-            {
-                url: 'http://genbu.rmme.do-johodai.ac.jp/~s1811995/s3/test.php?text=test'
-            }, (err, res, body) => {
-                log.log((new TextDecoder).decode(body));
-            }
-        );
     }
 
 
@@ -109,43 +100,30 @@ class Scratch3jthttp {
         return navigator.userAgent;
     }
     /**
-     * Translates the text in the translate block to the language specified in the menu.
+     * Send an HTTP GET request with the encoded message appended to the URL.
      * @param {object} args - the block arguments.
-     * @return {Promise} - a promise that resolves after the response from the translate server.
+     * @param {string} args.URL - the request URL.
+     * @param {string} args.MESSAGE - the message to append.
+     * @return {Promise<string>} - the response text, or an empty string on a handled request error.
      */
-    getHTTP (args) {
-        let urlBase = args.URL;
-        urlBase += encodeURIComponent(args.MESSAGE);
-        let serverTimeoutMs = 1000;
-
-        const tempThis = this;
-        const translatePromise = new Promise(resolve => {
-            nets({
-                url: urlBase,
-                timeout: serverTimeoutMs
-            }, (err, res, body) => {
-                if (err) {
-                    log.warn(`nets error: ${err} res.statusCode = ${res.statusCode}`);
-                    resolve('');
-                    return '';
-                }
-                //const translated = JSON.parse(body).result;
-                //tempThis._translateResult = translated;
-                // Cache what we just translated so we don't keep making the
-                // same call over and over.
-                //tempThis._lastTextTranslated = args.WORDS;
-                //tempThis._lastLangTranslated = args.LANGUAGE;
-                //resolve(translated);
-                //return translated;
-                const result = (new TextDecoder).decode(body);
-                log.log(result);
-                resolve(result);
-                return result;
-            });
-
-        });
-        translatePromise.then(translatedText => translatedText);
-        return translatePromise;
+    async getHTTP (args) {
+        const url = args.URL + encodeURIComponent(args.MESSAGE);
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 1000);
+        try {
+            const response = await fetch(url, {signal: controller.signal});
+            if (!response.ok) {
+                log.warn(`jtHTTP request returned HTTP ${response.status}`);
+            }
+            const result = await response.text();
+            log.log(result);
+            return result;
+        } catch (error) {
+            log.warn(`jtHTTP request failed: ${error}`);
+            return '';
+        } finally {
+            clearTimeout(timeout);
+        }
     }
 }
 
