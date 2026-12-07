@@ -672,15 +672,24 @@ class Scratch3jttello {
                 'via': {'udp':8889},
                 'downstream': [{'udp':8890}, {'udp':11111}]
             };
-            this.log(`connect start`);
-        return this._client.request('addDevice ' + JSON.stringify(deviceInfo), 'module')
-        .then( result => {
-            return this._client.request('connect ' + args.TELLOID, 'module');
-        }).then( result => {
-            this.log('connect result:', result);
-            this._lastResponse = result;
-            return result.message;
-        });
+        this.log('connect start');
+        return this._client.request(`addDevice ${JSON.stringify(deviceInfo)}`, 'module')
+            .then(result => {
+                if (!result || !result.result) {
+                    return result;
+                }
+                return this._client.request(`connect ${args.TELLOID}`, 'module', 'sync', 90000);
+            })
+            .then(result => {
+                if (!result) {
+                    const message = 'Tello connection request timed out or helper disconnected';
+                    log.warn(message);
+                    result = {result: false, message};
+                }
+                this.log('connect result:', result);
+                this._lastResponse = result;
+                return result.message;
+            });
     }
     disconnect(){
         return this._client.request('disconnect', 'module')

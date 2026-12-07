@@ -6,6 +6,7 @@ const Variable = require('../../src/engine/variable');
 const log = require('../../src/util/log');
 const Mesh = require('../../src/extensions/scratch3_jtmesh');
 const Microbit = require('../../src/extensions/scratch3_jtv2microbit');
+const Tello = require('../../src/extensions/scratch3_jttello');
 
 class MockWebSocket {
     static OPEN = 1;
@@ -248,6 +249,31 @@ test('helper connection lifecycle', async suite => {
         const interrupted = helper.request('stop', 'mesh');
         socket.emit('close');
         t.equal(await interrupted, false);
+    });
+
+    await suite.test('Tello connect has its own deadline and reports helper timeout as failure', async t => {
+        const requests = [];
+        const helper = {request: async (...args) => {
+            requests.push(args);
+            return args[0].startsWith('addDevice') ? {result: true, message: 'OK'} : false;
+        }};
+        const tello = new Tello({ioDevices: {helper}});
+        const message = await tello.connect({TELLOID: 'test'});
+        t.same(requests[1], ['connect test', 'module', 'sync', 90000]);
+        t.equal(tello.lastResult(), false);
+        t.equal(message, 'Tello connection request timed out or helper disconnected');
+    });
+
+    await suite.test('Tello does not connect if adding the device fails', async t => {
+        const requests = [];
+        const helper = {request: async command => {
+            requests.push(command);
+            return {result: false, message: 'device rejected'};
+        }};
+        const tello = new Tello({ioDevices: {helper}});
+        t.equal(await tello.connect({TELLOID: 'test'}), 'device rejected');
+        t.equal(requests.length, 1);
+        t.equal(tello.lastResult(), false);
     });
 
     for (const Extension of [Mesh, Microbit]) {

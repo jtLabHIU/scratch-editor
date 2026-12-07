@@ -20,6 +20,13 @@ npm install
 ## Development Server
 This requires Node.js to be installed.
 
+### jtTello connection requests
+
+The jtTello extension allows 90 seconds for a jtS3H connection request so that
+Windows Wi-Fi association and jtS3H's 45-second host confirmation can complete.
+Other helper requests retain their existing deadlines. A timed-out or
+disconnected connection request is reported as a failed Tello result.
+
 For convenience, we've included a development server with the VM. This is sometimes useful when running in an environment that's loading remote resources (e.g., SVGs from the Scratch server). If you would like to use your modified VM with the full Scratch 3.0 GUI, [follow the instructions to link the VM to the GUI](https://github.com/scratchfoundation/scratch-gui/wiki/Getting-Started).
 
 ## Running the Development Server
