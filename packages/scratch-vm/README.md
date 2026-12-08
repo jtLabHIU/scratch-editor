@@ -27,6 +27,23 @@ Windows Wi-Fi association and jtS3H's 45-second host confirmation can complete.
 Other helper requests retain their existing deadlines. A timed-out or
 disconnected connection request is reported as a failed Tello result.
 
+### jtV2micro:bit requests
+
+The jtV2micro:bit extension sends requests with target `microbit` to jtS3H,
+which runs the BLE connection in an isolated host process and relays GATT
+values as hex strings; the extension decodes them. The connect block takes the
+five-letter name shown by the micro:bit (for example `pogot`) and allows 60
+seconds for the connection. jtS3H does not push notifications yet, so while
+connected the extension polls the latest button notifications every 100 ms
+and the connection status every second. A new helper WebSocket connection
+discards the micro:bit state, because jtS3H disconnects the device then.
+
+The program on the micro:bit must start the Bluetooth services the blocks use
+(button, LED and magnetometer); a missing service is reported in the response
+reporter. Compass calibration over Bluetooth is supported only on V2: writing
+the calibration request hangs a V1, so the block asks V1 users to calibrate on
+the device instead.
+
 For convenience, we've included a development server with the VM. This is sometimes useful when running in an environment that's loading remote resources (e.g., SVGs from the Scratch server). If you would like to use your modified VM with the full Scratch 3.0 GUI, [follow the instructions to link the VM to the GUI](https://github.com/scratchfoundation/scratch-gui/wiki/Getting-Started).
 
 ## Running the Development Server

@@ -167,21 +167,24 @@ test('load jtV2microbit separately from jtMesh', async t => {
     const requests = [];
     vm.runtime.ioDevices.helper.request = (...args) => {
         requests.push(args);
-        return Promise.resolve({commID: 1, result: true, message: 'ok'});
+        return Promise.resolve({commID: requests.length, result: false, message: 'Device not found'});
     };
-    vm.runtime.ioDevices.helper.getMeshSensorValue = name => ({value: name === 'slider' ? 42 : null});
     try {
         vm.extensionManager.loadExtensionIdSync('jtmesh');
         vm.extensionManager.loadExtensionIdSync('jtv2microbit');
         t.ok(vm.extensionManager.isExtensionLoaded('jtv2microbit'));
-        const connect = vm.runtime.getOpcodeFunction('jtv2microbit_connectMesh');
-        const sensor = vm.runtime.getOpcodeFunction('jtv2microbit_getSensorUpdate');
+        const connect = vm.runtime.getOpcodeFunction('jtv2microbit_connect');
+        const connected = vm.runtime.getOpcodeFunction('jtv2microbit_isConnected');
         const meshIP = vm.runtime.getOpcodeFunction('jtmesh_showIPAddress');
         t.type(connect, 'function');
-        t.type(sensor, 'function');
-        t.equal(await connect({HOST: '127.0.0.1'}), 'ok');
-        t.same(requests, [['connect 127.0.0.1', 'mesh']]);
-        t.equal(sensor({TARGET: 'slider'}), 42);
+        t.type(connected, 'function');
+        t.type(vm.runtime.getOpcodeFunction('jtv2microbit_connectMesh'), 'undefined');
+        t.equal(await connect({NAME: 'pogot'}), 'Device not found');
+        t.equal(connected(), false);
+        t.same(requests, [
+            ['disconnect', 'microbit', 'sync', null],
+            ['connect BBC micro:bit [pogot]', 'microbit', 'sync', 60000]
+        ]);
         t.equal(meshIP(), null);
     } finally {
         vm.runtime.ioDevices.helper.close();
@@ -222,7 +225,7 @@ test('load jtTello and dispatch commands through the helper', async t => {
                     '"via":{"udp":8889},"downstream":[{"udp":8890},{"udp":11111}]}',
                 'module'
             ],
-            ['connect TEST', 'module'],
+            ['connect TEST', 'module', 'sync', 90000],
             ['battery?', 'tello'],
             ['bat', 'tello', 'status'],
             ['mdirection 0', 'tello'],

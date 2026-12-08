@@ -137,7 +137,7 @@ export default [
         insetIconURL: microbitInsetIconURL,
         description: (
             <FormattedMessage
-                defaultMessage="Yet another unofficial micro:bit v2.0 extention"
+                defaultMessage="micro:bit V1/V2 over Bluetooth through jtS3H"
                 description="Description for the 'jtV2micro:bit' extension"
                 id="gui.extension.jtv2microbit.description"
             />
