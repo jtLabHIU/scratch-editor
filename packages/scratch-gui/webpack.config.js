@@ -171,6 +171,13 @@ const buildConfig = baseConfig.clone()
                 ws: true
             }]
         },
+        // With `resolve.symlinks: false`, workspace packages such as scratch-vm are resolved
+        // through `node_modules/@scratch/...`. webpack treats `node_modules` as managed paths and
+        // does not check files there for changes, so the dev server kept using the old VM until
+        // it was restarted. Keep `@scratch` packages out of the managed paths.
+        snapshot: {
+            managedPaths: [/^(.+?[\\/]node_modules[\\/])(?!@scratch[\\/])/]
+        },
         entry: {
             gui: './src/playground/index.jsx',
             guistandalone: './src/playground/standalone.jsx',
