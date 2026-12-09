@@ -48,12 +48,12 @@ const BUTTONS = {
 const MESSAGES = {
     helperFailed: 'jtS3Hとの通信に失敗しました。jtS3Hが起動しているか確認してください。',
     notConnected: 'micro:bitに接続していません。',
-    v1Calibration: 'micro:bit V1はBluetoothから方位磁針を校正できません。' +
+    v1Calibration: 'micro:bit V1はBluetoothからコンパスを校正できません。' +
         'MakeCodeで input.calibrateCompass() を実行するプログラムを書き込み、本体で校正してください。',
-    uncalibrated: '方位磁針が校正されていません。「方位磁針を校正する」を使うか、本体で校正してください。',
-    calibrated: '方位磁針の校正が完了しました。',
-    calibrationFailed: '方位磁針の校正に失敗しました。',
-    calibrationTimeout: '方位磁針の校正が時間内に完了しませんでした。'
+    uncalibrated: 'コンパスが校正されていません。「コンパスを校正する」を使うか、本体で校正してください。',
+    calibrated: 'コンパスの校正が完了しました。',
+    calibrationFailed: 'コンパスの校正に失敗しました。',
+    calibrationTimeout: 'コンパスの校正が時間内に完了しませんでした。'
 };
 
 /**
@@ -252,7 +252,7 @@ class Scratch3jtv2microbit {
                 },
                 {
                     opcode: 'calibrateCompass',
-                    text: '方位磁針を校正する',
+                    text: 'コンパスを校正する',
                     blockType: BlockType.COMMAND
                 },
                 '---',
