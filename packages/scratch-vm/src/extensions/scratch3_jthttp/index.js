@@ -1,3 +1,12 @@
+/**
+ * @file a Scratch3 extension to send HTTP requests
+ *      scratch3_jthttp/index.js
+ * @module scratch-vm/src/extension/scratch3_jthttp
+ * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
+ * @license MIT (see 'LICENSE' file)
+ * @copyright (C) 2019-2026 jtLab, Hokkaido Information University
+ */
+
 const ArgumentType = require('../../extension-support/argument-type');
 const BlockType = require('../../extension-support/block-type');
 const Cast = require('../../util/cast');
