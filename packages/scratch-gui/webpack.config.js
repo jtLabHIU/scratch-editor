@@ -164,13 +164,6 @@ const distStandaloneConfig = baseConfig.clone()
 const buildConfig = baseConfig.clone()
     .enableDevServer(process.env.PORT || 8601)
     .merge({
-        devServer: {
-            proxy: [{
-                context: ['/jtS3H'],
-                target: 'http://localhost:5963',
-                ws: true
-            }]
-        },
         // With `resolve.symlinks: false`, workspace packages such as scratch-vm are resolved
         // through `node_modules/@scratch/...`. webpack treats `node_modules` as managed paths and
         // does not check files there for changes, so the dev server kept using the old VM until
