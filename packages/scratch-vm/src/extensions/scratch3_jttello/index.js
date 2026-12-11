@@ -90,6 +90,11 @@ class Scratch3jttello {
                     blockType: BlockType.BOOLEAN
                 },
                 {
+                    opcode: 'lastReplied',
+                    text: 'Telloから返答があった',
+                    blockType: BlockType.BOOLEAN
+                },
+                {
                     opcode: 'lastResponse',
                     text: 'Telloからの返答',
                     blockType: BlockType.REPORTER
@@ -711,12 +716,19 @@ class Scratch3jttello {
         return this._client.request('isAlive', 'module')
         .then( result => {
             console.log('isAlive result:', result);
-            this._lastResponse = result;
+            // Keep the result of the last command.
             return result.result;
         });
     }
     lastResult(){
         return this._lastResponse.result;
+    }
+
+    /**
+     * @returns {boolean} - whether Tello replied to the last command, even with an error
+     */
+    lastReplied(){
+        return Boolean(this._lastResponse && this._lastResponse.replied);
     }
     lastResponse(){
         return this._lastResponse.message;

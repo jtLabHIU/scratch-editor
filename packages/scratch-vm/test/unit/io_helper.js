@@ -276,6 +276,32 @@ test('helper connection lifecycle', async suite => {
         t.equal(tello.lastResult(), false);
     });
 
+    await suite.test('Tello tells a failed command from one without a reply', async t => {
+        let response;
+        const tello = new Tello({ioDevices: {helper: {request: async () => response}}});
+        t.equal(tello.lastReplied(), false);
+        response = {result: true, replied: true, message: 'ok'};
+        await tello.takeoff();
+        t.same([tello.lastResult(), tello.lastReplied()], [true, true]);
+        response = {result: false, replied: true, message: 'error Motor stop'};
+        await tello.up({CM: 50});
+        t.same([tello.lastResult(), tello.lastReplied()], [false, true]);
+        t.equal(tello.lastResponse(), 'error Motor stop');
+
+        // Checking the connection keeps the result of the last command.
+        response = {result: true, message: 'connected'};
+        t.equal(await tello.isAlive(), true);
+        t.same([tello.lastResult(), tello.lastReplied()], [false, true]);
+
+        response = {result: false, replied: false, message: 'recv from device: response timeout'};
+        await tello.land();
+        t.same([tello.lastResult(), tello.lastReplied()], [false, false]);
+        response = false;
+        await tello.land();
+        t.notOk(tello.lastResult());
+        t.equal(tello.lastReplied(), false);
+    });
+
     for (const Extension of [Mesh, Microbit]) {
         await suite.test(`${Extension.name} resets Mesh state after a helper disconnect`, async t => {
             const helper = new Helper({});
