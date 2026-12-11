@@ -270,8 +270,18 @@ class Helper extends JSONRPC{
         }
         const commID = (++this._comm.id);
         const req = commID + ':' + target + ':' + type + ':' + message;
-        const limit = timeout === null ?
-            ((type === 'async' || type === 'broadcast' || type === 'status') ? 1 : 10000) : timeout;
+        let limit = timeout;
+        if(limit === null){
+            if(type === 'async' || type === 'broadcast'){
+                limit = 1;
+            }else if(type === 'status'){
+                limit = 1000;
+            }else{
+                // s3h waits for Tello for up to 30 seconds. Giving up earlier than that would
+                // start the next block while Tello is still moving.
+                limit = (target === 'tello' || target === 'module') ? 40000 : 10000;
+            }
+        }
         log.log('helper request:', req);
         try{
             socket.send(req);

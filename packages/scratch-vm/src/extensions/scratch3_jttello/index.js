@@ -112,7 +112,9 @@ class Scratch3jttello {
                 {
                     opcode: 'battery',
                     text: 'バッテリー残量',
-                    blockType: BlockType.REPORTER
+                    blockType: BlockType.REPORTER,
+                    // A monitor would keep sending queries between the commands.
+                    disableMonitor: true
                 },
                 {
                     opcode: 'takeoff',
@@ -496,27 +498,37 @@ class Scratch3jttello {
                 {
                     opcode: 'repSpeed',
                     text: '飛行速度(cm/秒)',
-                    blockType: BlockType.REPORTER
+                    blockType: BlockType.REPORTER,
+                    // A monitor would keep sending queries between the commands.
+                    disableMonitor: true
                 },
                 {
                     opcode: 'repTime',
                     text: '飛行時間',
-                    blockType: BlockType.REPORTER
+                    blockType: BlockType.REPORTER,
+                    // A monitor would keep sending queries between the commands.
+                    disableMonitor: true
                 },
                 {
                     opcode: 'repSNR',
                     text: 'Wi-Fi電波強度',
-                    blockType: BlockType.REPORTER
+                    blockType: BlockType.REPORTER,
+                    // A monitor would keep sending queries between the commands.
+                    disableMonitor: true
                 },
                 {
                     opcode: 'repSDK',
                     text: 'Tello SDKバージョン',
-                    blockType: BlockType.REPORTER
+                    blockType: BlockType.REPORTER,
+                    // A monitor would keep sending queries between the commands.
+                    disableMonitor: true
                 },
                 {
                     opcode: 'repSN',
                     text: 'Telloシリアルナンバー',
-                    blockType: BlockType.REPORTER
+                    blockType: BlockType.REPORTER,
+                    // A monitor would keep sending queries between the commands.
+                    disableMonitor: true
                 },
                 {
                     opcode: 'status_mid',

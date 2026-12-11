@@ -251,6 +251,44 @@ test('helper connection lifecycle', async suite => {
         t.equal(await interrupted, false);
     });
 
+    await suite.test('requests wait longer than s3h waits for Tello', async t => {
+        const helper = new Helper({});
+        const now = Date.now;
+        let offset = 0;
+        Date.now = () => now() + offset;
+        t.teardown(() => {
+            Date.now = now;
+            helper.close();
+        });
+        MockWebSocket.instances.at(-1).emit('open');
+        for (const [args, seconds] of [
+            [['forward 500', 'tello'], 40],
+            [['disconnect', 'module'], 40],
+            [['start', 'mesh'], 10],
+            [['h', 'tello', 'status'], 1]
+        ]) {
+            let response;
+            helper.request(...args).then(result => {
+                response = result;
+            });
+            offset += (seconds * 1000) - 500;
+            await new Promise(resolve => setTimeout(resolve, 50));
+            t.equal(response, undefined, args);
+            offset += 1000;
+            await new Promise(resolve => setTimeout(resolve, 50));
+            t.equal(response, false, args);
+        }
+    });
+
+    await suite.test('Tello blocks that send a query cannot be monitored', async t => {
+        const tello = new Tello({ioDevices: {helper: {}}});
+        const monitored = tello.getInfo().blocks
+            .filter(block => block.blockType === 'reporter' && !block.disableMonitor)
+            .map(block => block.opcode);
+        t.ok(monitored.includes('lastResponse'));
+        t.same(monitored.filter(opcode => opcode !== 'lastResponse' && !opcode.startsWith('status_')), []);
+    });
+
     await suite.test('Tello connect has its own deadline and reports helper timeout as failure', async t => {
         const requests = [];
         const helper = {request: async (...args) => {
