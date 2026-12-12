@@ -750,7 +750,7 @@ class Scratch3jttello {
     battery(){
         return this._client.request('battery?', 'tello')
         .then( result => {
-            console.log('bettery? result:', result);
+            console.log('battery? result:', result);
             this._lastResponse = result;
             return result.message;
         });
@@ -793,7 +793,7 @@ class Scratch3jttello {
     emergency(){
         return this._client.request('emergency', 'tello', 'async')
         .then( result => {
-            console.log('streamoff result:', result);
+            console.log('emergency result:', result);
             this._lastResponse = result;
         });
     }
@@ -801,7 +801,7 @@ class Scratch3jttello {
     up(args){
         return this._client.request('up ' + args.CM, 'tello')
         .then( result => {
-            console.log('emergency result:', result);
+            console.log('up result:', result);
             this._lastResponse = result;
         });
     }
