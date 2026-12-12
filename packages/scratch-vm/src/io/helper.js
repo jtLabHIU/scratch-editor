@@ -45,6 +45,8 @@ class Helper extends JSONRPC{
         this._pendingRequests = new Set();
 
         this._meshSensors = {};
+        // notifications that already logged being unable to send while disconnected
+        this._unsentLogged = new Set();
 
         this.open(LOCATION);
     }
@@ -144,6 +146,7 @@ class Helper extends JSONRPC{
             socket.addEventListener('open', () => {
                 if (this._comm.sock !== socket || !this._finishConnection) return;
                 log.log('helper WebSocket connected:', url);
+                this._unsentLogged.clear();
                 this._finishConnection(true);
             });
             socket.addEventListener('close', () => {
@@ -351,6 +354,16 @@ class Helper extends JSONRPC{
 
 
     /**
+     * log once per connection that a notification is not sent, since a project may change variables every frame
+     * @param {string} name - the name of the notification
+     */
+    _logUnsent (name){
+        if (this._unsentLogged.has(name)) return;
+        this._unsentLogged.add(name);
+        log.log(`helper: ${name}: unable to connect:`, this._lastConnectionURL);
+    }
+
+    /**
      * has been called from setter on Variable
      * @param {Variable} variable - the variable whose value has changed
      */
@@ -358,7 +371,7 @@ class Helper extends JSONRPC{
         if (this.isOpen()){
             this.request(`sensor-update ${quoteMeshToken(variable.name)} ${quoteMeshToken(variable.value)}`, 'mesh');
         } else {
-            log.log('helper: onChangeVariable: unable to connect:', this._lastConnectionURL);
+            this._logUnsent('onChangeVariable');
         }
     }
 
@@ -370,7 +383,7 @@ class Helper extends JSONRPC{
         if (this.isOpen()){
             this.request(`broadcast ${quoteMeshToken(variable)}`, 'mesh');
         } else {
-            log.log('helper: onBroadCast: unable to connect:', this._lastConnectionURL);
+            this._logUnsent('onBroadCast');
         }
     }
 }

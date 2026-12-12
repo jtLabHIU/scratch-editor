@@ -139,7 +139,7 @@ test('helper connection lifecycle', async suite => {
         t.equal(helper.isOpen(), false);
     });
 
-    await suite.test('disconnected notifications include the last attempted URL', async t => {
+    await suite.test('disconnected notifications log the last attempted URL once per connection', async t => {
         const helper = new Helper({});
         t.teardown(() => helper.close());
         MockWebSocket.instances.at(-1).emit('error');
@@ -152,13 +152,28 @@ test('helper connection lifecycle', async suite => {
         try {
             helper.onBroadcast('test');
             helper.onChangeVariable({name: 'test', value: 1});
+            helper.onBroadcast('test');
+            helper.onChangeVariable({name: 'test', value: 2});
+            t.same(messages, [
+                ['helper: onBroadCast: unable to connect:', 'ws://example.test:1234/custom'],
+                ['helper: onChangeVariable: unable to connect:', 'ws://example.test:1234/custom']
+            ]);
+
+            // after a connection is made and lost, a notification logs again
+            const reconnecting = helper.open({host: 'example.test', port: 1234, endpoint: 'custom'});
+            const socket = MockWebSocket.instances.at(-1);
+            socket.emit('open');
+            t.equal(await reconnecting, true);
+            socket.emit('close');
+            messages.length = 0;
+            helper.onChangeVariable({name: 'test', value: 3});
+            helper.onChangeVariable({name: 'test', value: 4});
+            t.same(messages, [
+                ['helper: onChangeVariable: unable to connect:', 'ws://example.test:1234/custom']
+            ]);
         } finally {
             log.log = originalLog;
         }
-        t.same(messages, [
-            ['helper: onBroadCast: unable to connect:', 'ws://example.test:1234/custom'],
-            ['helper: onChangeVariable: unable to connect:', 'ws://example.test:1234/custom']
-        ]);
     });
 
     await suite.test('waitReadyState can observe a later connection without starting one', async t => {
