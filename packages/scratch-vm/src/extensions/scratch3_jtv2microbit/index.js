@@ -140,6 +140,17 @@ class Scratch3jtv2microbit {
         /** last message shown by the response reporter */
         this._lastMessage = '';
         this._resetDevice();
+
+        /*
+         * Command blocks return nothing: Scratch shows a returned value of a clicked block in a bubble, and a
+         * second bubble while one is shown raises an error in scratch-blocks that stops the clicked script.
+         * The result is kept for the response reporter instead.
+         */
+        for (const opcode of ['connect', 'disconnect', 'displayText', 'displayMatrix', 'displayClear',
+            'calibrateCompass']) {
+            const run = this[opcode].bind(this);
+            this[opcode] = args => Promise.resolve(run(args)).then(() => {});
+        }
     }
 
     _resetDevice () {

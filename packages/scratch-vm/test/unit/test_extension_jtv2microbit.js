@@ -72,9 +72,9 @@ tap.test('connect expands the short name, detects V2 and polls the buttons', asy
     const state = {model: MODEL_V2, a: '', b: '', connected: true};
     const {extension, helper, hats} = createExtension(t, deviceHandler(state));
 
-    const message = await extension.connect({NAME: ' pogot '});
+    t.equal(await extension.connect({NAME: ' pogot '}), undefined);
 
-    t.match(message, /BBC micro:bit \[pogot\] \(V2\)/);
+    t.match(extension.lastResponse(), /BBC micro:bit \[pogot\] \(V2\)/);
     t.equal(extension.isConnected(), true);
     t.equal(extension._version, 'V2');
     t.same(helper.requests.slice(0, 3).map(request => request.message), [
@@ -127,7 +127,7 @@ tap.test('connect reports a failure and stays disconnected', async t => {
         'connect BBC micro:bit [pogot]': () => ({result: false, message: 'Device not found'})
     }));
 
-    t.equal(await extension.connect({NAME: 'pogot'}), 'Device not found');
+    await extension.connect({NAME: 'pogot'});
     t.equal(extension.isConnected(), false);
     t.equal(extension.lastResponse(), 'Device not found');
 });
@@ -162,13 +162,15 @@ tap.test('a new helper connection forgets the micro:bit', async t => {
 tap.test('display blocks write LED characteristics', async t => {
     const {extension, helper} = createExtension(t, deviceHandler({model: MODEL_V2, a: '', b: '', connected: true}));
 
-    t.match(await extension.displayText({TEXT: 'Hi'}), /接続/);
+    await extension.displayText({TEXT: 'Hi'});
+    t.match(extension.lastResponse(), /接続/);
     t.equal(helper.requests.length, 0, 'nothing is sent before connecting');
 
     await extension.connect({NAME: 'pogot'});
     extension._stopPolling();
     helper.requests.length = 0;
-    t.equal(await extension.displayText({TEXT: 'Hi'}), 'OK');
+    t.equal(await extension.displayText({TEXT: 'Hi'}), undefined);
+    t.equal(extension.lastResponse(), 'OK');
     await extension.displayText({TEXT: ''});
     await extension.displayMatrix({MATRIX: '1000000000000000000000001'});
     await extension.displayClear();
@@ -219,7 +221,8 @@ tap.test('missing services are explained in Japanese', async t => {
     }));
     await extension.connect({NAME: 'pogot'});
 
-    t.match(await extension.displayText({TEXT: 'Hi'}), /ledText.*MakeCode/);
+    await extension.displayText({TEXT: 'Hi'});
+    t.match(extension.lastResponse(), /ledText.*MakeCode/);
 });
 
 tap.test('calibrateCompass refuses V1 without writing', async t => {
@@ -228,7 +231,8 @@ tap.test('calibrateCompass refuses V1 without writing', async t => {
     extension._stopPolling();
     helper.requests.length = 0;
 
-    t.match(await extension.calibrateCompass(), /V1/);
+    await extension.calibrateCompass();
+    t.match(extension.lastResponse(), /V1/);
     t.equal(helper.requests.length, 0);
 });
 
@@ -244,7 +248,8 @@ tap.test('calibrateCompass on V2 waits for the calibration result', async t => {
     extension._stopPolling();
     helper.requests.length = 0;
 
-    t.match(await extension.calibrateCompass(), /校正が完了しました/);
+    await extension.calibrateCompass();
+    t.match(extension.lastResponse(), /校正が完了しました/);
     t.same(helper.requests.slice(0, 2).map(request => request.message), [
         'forget magnetometerCalibration', 'write magnetometerCalibration 01'
     ]);
@@ -257,10 +262,12 @@ tap.test('disconnect resets the device and a failed helper is reported', async t
     const {extension} = createExtension(t, message => (helperUp ? handler(message) : false));
     await extension.connect({NAME: 'pogot'});
 
-    t.match(await extension.disconnect(), /切りました/);
+    await extension.disconnect();
+    t.match(extension.lastResponse(), /切りました/);
     t.equal(extension.isConnected(), false);
 
     helperUp = false;
-    t.notMatch(await extension.connect({NAME: 'pogot'}), /に接続しました/);
+    await extension.connect({NAME: 'pogot'});
+    t.notMatch(extension.lastResponse(), /に接続しました/);
     t.equal(extension.isConnected(), false);
 });

@@ -80,6 +80,24 @@ class Scratch3jtmesh {
             'result': false,
             'message': 'nothing has been requested'
         };
+
+        /**
+         * the result of the last command block, for the response reporter
+         * @type {string}
+         */
+        this._lastMessage = '';
+
+        /*
+         * Command blocks return nothing: Scratch shows a returned value of a clicked block in a bubble, and a
+         * second bubble while one is shown raises an error in scratch-blocks that stops the clicked script.
+         * The result is kept for the response reporter instead.
+         */
+        for (const opcode of ['startMeshServer', 'connectMesh', 'stopMesh']) {
+            const run = this[opcode].bind(this);
+            this[opcode] = args => Promise.resolve(run(args)).then(message => {
+                this._lastMessage = message;
+            });
+        }
     }
 
     /**
@@ -121,6 +139,11 @@ class Scratch3jtmesh {
                     opcode: 'showIPAddress',
                     blockType: BlockType.REPORTER,
                     text: 'Show IP Address'
+                },
+                {
+                    opcode: 'lastResponse',
+                    blockType: BlockType.REPORTER,
+                    text: 'Meshサーバーからの返答'
                 },
                 {
                     opcode: 'getSensorUpdate',
@@ -222,6 +245,10 @@ class Scratch3jtmesh {
             }
             return result.message;
         });
+    }
+
+    lastResponse(){
+        return this._lastMessage;
     }
 
     showIPAddress(){

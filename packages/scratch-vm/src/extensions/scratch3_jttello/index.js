@@ -33,6 +33,11 @@ const menuIconURI = blockIconURI;
  * @param {Runtime} runtime - the runtime instantiating this block package.
  * @constructor
  */
+/**
+ * Command blocks return nothing: Scratch shows a returned value of a clicked block in a bubble, and a
+ * second bubble while one is shown raises an error in scratch-blocks that stops the clicked script.
+ * The reply is available from the `lastResponse` block.
+ */
 class Scratch3jttello {
     constructor (runtime) {
         /**
@@ -76,12 +81,12 @@ class Scratch3jttello {
                 },
                 {
                     opcode: 'disconnect',
-                    text: 'TELLOとの接続を切る',
+                    text: 'Telloとの接続を切る',
                     blockType: BlockType.COMMAND
                 },
                 {
                     opcode: 'isAlive',
-                    text: 'TELLOとの接続完了',
+                    text: 'Telloとの接続完了',
                     blockType: BlockType.BOOLEAN
                 },
                 {
@@ -705,7 +710,6 @@ class Scratch3jttello {
                 }
                 this.log('connect result:', result);
                 this._lastResponse = result;
-                return result.message;
             });
     }
     disconnect(){
@@ -713,7 +717,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('disconnect result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
     command(){
@@ -721,7 +724,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('command result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
     isAlive(){
@@ -758,7 +760,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('takeoff result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -767,7 +768,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('land result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -776,7 +776,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('streamon result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -785,7 +784,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('streamoff result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -797,7 +795,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('streamoff result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -806,7 +803,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('emergency result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -815,7 +811,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('down result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -824,7 +819,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('forward result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -833,7 +827,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('back result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -842,7 +835,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('left result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -851,7 +843,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('right result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -860,7 +851,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('cw result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -869,7 +859,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('ccw result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -878,7 +867,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('flip result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -887,7 +875,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('go result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -899,7 +886,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('stop result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -908,7 +894,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('curve result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -917,7 +902,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('gomid result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -926,7 +910,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('curvemid result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -935,7 +918,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('jumpmid result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -944,7 +926,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('speed result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -956,7 +937,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('rc result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -965,7 +945,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('wifi result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -974,7 +953,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('mon result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -983,7 +961,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('moff result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -992,7 +969,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('mdirection result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -1001,7 +977,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('ap result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 
@@ -1055,7 +1030,6 @@ class Scratch3jttello {
         .then( result => {
             console.log('reset(module) result:', result);
             this._lastResponse = result;
-            return result.message;
         });
     }
 

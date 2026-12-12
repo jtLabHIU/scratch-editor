@@ -155,7 +155,7 @@ test('load jtMesh and dispatch a command through the helper', async t => {
         t.ok(vm.extensionManager.isExtensionLoaded('jtmesh'));
         const connect = vm.runtime.getOpcodeFunction('jtmesh_connectMesh');
         t.type(connect, 'function');
-        t.equal(await connect({HOST: '127.0.0.1'}), 'ok');
+        t.equal(await connect({HOST: '127.0.0.1'}), undefined);
         t.same(requests, [['connect 127.0.0.1', 'mesh']]);
     } finally {
         vm.runtime.ioDevices.helper.close();
@@ -179,7 +179,8 @@ test('load jtV2microbit separately from jtMesh', async t => {
         t.type(connect, 'function');
         t.type(connected, 'function');
         t.type(vm.runtime.getOpcodeFunction('jtv2microbit_connectMesh'), 'undefined');
-        t.equal(await connect({NAME: 'pogot'}), 'Device not found');
+        t.equal(await connect({NAME: 'pogot'}), undefined);
+        t.equal(vm.runtime.getOpcodeFunction('jtv2microbit_lastResponse')(), 'Device not found');
         t.equal(connected(), false);
         t.same(requests, [
             ['disconnect', 'microbit', 'sync', null],
@@ -211,13 +212,15 @@ test('load jtTello and dispatch commands through the helper', async t => {
         t.type(status, 'function');
         t.type(mdirection, 'function');
         t.type(lastResult, 'function');
-        t.equal(await connect({TELLOID: 'TEST'}), 'ok');
+        const lastResponse = vm.runtime.getOpcodeFunction('jttello_lastResponse');
+        t.equal(await connect({TELLOID: 'TEST'}), undefined);
+        t.equal(lastResponse(), 'ok');
         t.equal(await battery(), 'ok');
         t.equal(await status(), 'ok');
-        t.equal(await mdirection({MDIRECTION: '0'}), 'ok');
-        t.equal(await mdirection({MDIRECTION: '1'}), 'ok');
-        t.equal(await mdirection({MDIRECTION: '2'}), 'ok');
-        t.equal(await mdirection({MDIRECTION: 2}), 'ok');
+        t.equal(await mdirection({MDIRECTION: '0'}), undefined);
+        t.equal(await mdirection({MDIRECTION: '1'}), undefined);
+        t.equal(await mdirection({MDIRECTION: '2'}), undefined);
+        t.equal(await mdirection({MDIRECTION: 2}), undefined);
         t.equal(lastResult(), true);
         t.same(requests, [
             [
