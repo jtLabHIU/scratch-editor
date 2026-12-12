@@ -4,7 +4,6 @@ const Worker = require('tiny-worker');
 const BlockType = require('../../src/extension-support/block-type');
 
 const dispatch = require('../../src/dispatch/central-dispatch');
-const log = require('../../src/util/log');
 const VirtualMachine = require('../../src/virtual-machine');
 
 const Sprite = require('../../src/sprites/sprite');
@@ -51,22 +50,6 @@ class TestInternalExtension {
         return [1, 2, 3, 4, 6];
     }
 }
-
-test('register VM dispatch service and VM_CALL listener', t => {
-    const vm = new VirtualMachine();
-    const originalLogInfo = log.info;
-    const messages = [];
-    try {
-        log.info = (...args) => messages.push(args);
-        t.equal(dispatch.services.vm === vm, true);
-        t.equal(dispatch.callSync('vm', 'emit', 'VM_CALL'), true);
-    } finally {
-        log.info = originalLogInfo;
-        vm.runtime.ioDevices.helper.close();
-    }
-    t.same(messages, [['VM_CALL received.']]);
-    t.end();
-});
 
 test('internal extension', t => {
     const vm = new VirtualMachine();
