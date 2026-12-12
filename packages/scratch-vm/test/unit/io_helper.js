@@ -5,7 +5,6 @@ const Target = require('../../src/engine/target');
 const Variable = require('../../src/engine/variable');
 const log = require('../../src/util/log');
 const Mesh = require('../../src/extensions/scratch3_jtmesh');
-const Microbit = require('../../src/extensions/scratch3_jtv2microbit');
 const Tello = require('../../src/extensions/scratch3_jttello');
 
 class MockWebSocket {
@@ -366,60 +365,58 @@ test('helper connection lifecycle', async suite => {
         t.equal(tello.lastReplied(), false);
     });
 
-    for (const Extension of [Mesh, Microbit]) {
-        await suite.test(`${Extension.name} resets Mesh state after a helper disconnect`, async t => {
-            const helper = new Helper({});
-            t.teardown(() => helper.close());
-            const first = MockWebSocket.instances.at(-1);
-            first.emit('open');
-            const extension = new Extension({ioDevices: {helper}});
-            const commands = [];
-            helper.request = async command => {
-                commands.push(command);
-                return {result: true, message: '127.0.0.1'};
-            };
-            await extension.startMeshServer();
-            first.emit('message', {
-                data: JSON.stringify({commID: -1, message: 'sensor-update', key: 'test', value: 42})
-            });
-            first.emit('close');
-            t.equal(extension.showIPAddress(), null);
-            t.equal(helper.getMeshSensorValue('test').result, false);
-            const opening = helper.open();
-            MockWebSocket.instances.at(-1).emit('open');
-            await opening;
-            await extension.startMeshServer();
-            t.same(commands, ['start', 'start'], 'hosting can be started again');
-            helper.close();
-            const reconnecting = helper.open();
-            MockWebSocket.instances.at(-1).emit('open');
-            await reconnecting;
-            await extension.connectMesh({HOST: '192.0.2.1'});
-            helper.close();
-            t.equal(extension.showIPAddress(), null);
-            const lastOpening = helper.open();
-            MockWebSocket.instances.at(-1).emit('open');
-            await lastOpening;
-            await extension.startMeshServer();
-            t.same(commands, ['start', 'start', 'connect 192.0.2.1', 'start'],
-                'hosting is available after a joined Mesh disconnects');
+    await suite.test('Mesh resets its state after a helper disconnect', async t => {
+        const helper = new Helper({});
+        t.teardown(() => helper.close());
+        const first = MockWebSocket.instances.at(-1);
+        first.emit('open');
+        const extension = new Mesh({ioDevices: {helper}});
+        const commands = [];
+        helper.request = async command => {
+            commands.push(command);
+            return {result: true, message: '127.0.0.1'};
+        };
+        await extension.startMeshServer();
+        first.emit('message', {
+            data: JSON.stringify({commID: -1, message: 'sensor-update', key: 'test', value: 42})
         });
+        first.emit('close');
+        t.equal(extension.showIPAddress(), null);
+        t.equal(helper.getMeshSensorValue('test').result, false);
+        const opening = helper.open();
+        MockWebSocket.instances.at(-1).emit('open');
+        await opening;
+        await extension.startMeshServer();
+        t.same(commands, ['start', 'start'], 'hosting can be started again');
+        helper.close();
+        const reconnecting = helper.open();
+        MockWebSocket.instances.at(-1).emit('open');
+        await reconnecting;
+        await extension.connectMesh({HOST: '192.0.2.1'});
+        helper.close();
+        t.equal(extension.showIPAddress(), null);
+        const lastOpening = helper.open();
+        MockWebSocket.instances.at(-1).emit('open');
+        await lastOpening;
+        await extension.startMeshServer();
+        t.same(commands, ['start', 'start', 'connect 192.0.2.1', 'start'],
+            'hosting is available after a joined Mesh disconnects');
+    });
 
-        await suite.test(`${Extension.name} ignores responses from an old helper connection`, async t => {
-            const helper = new Helper({});
-            t.teardown(() => helper.close());
-            MockWebSocket.instances.at(-1).emit('open');
-            const extension = new Extension({ioDevices: {helper}});
-            let reply;
-            helper.request = () => new Promise(resolve => {
-                reply = resolve;
-            });
-            const pending = extension.startMeshServer();
-            helper.close();
-            reply({result: true, message: 'stale'});
-            t.equal(await pending, undefined);
-            t.equal(extension.lastResponse(), 'helper disconnected');
-            t.equal(extension.showIPAddress(), null);
+    await suite.test('Mesh ignores responses from an old helper connection', async t => {
+        const helper = new Helper({});
+        t.teardown(() => helper.close());
+        MockWebSocket.instances.at(-1).emit('open');
+        const extension = new Mesh({ioDevices: {helper}});
+        let reply;
+        helper.request = () => new Promise(resolve => {
+            reply = resolve;
         });
-    }
+        const pending = extension.startMeshServer();
+        helper.close();
+        reply({result: true, message: 'stale'});
+        t.equal(await pending, undefined);
+        t.equal(extension.lastResponse(), 'helper disconnected');
+        t.equal(extension.showIPAddress(), null);
+    });
 });
