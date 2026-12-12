@@ -250,6 +250,34 @@ test('helper connection lifecycle', async suite => {
         t.equal(await interrupted, false);
     });
 
+    await suite.test('broken, unordered, late and repeated responses are handled', async t => {
+        const helper = new Helper({});
+        t.teardown(() => helper.close());
+        const socket = MockWebSocket.instances.at(-1);
+        socket.emit('open');
+        const reply = response => socket.emit('message', {data: JSON.stringify(response)});
+        // a broken message is ignored without throwing
+        t.doesNotThrow(() => socket.emit('message', {data: '{broken'}));
+        t.doesNotThrow(() => socket.emit('message', {data: 'null'}));
+        // responses in reverse order reach their own requests
+        const first = helper.request('first', 'mesh');
+        const second = helper.request('second', 'mesh');
+        const [firstID, secondID] = socket.sent.map(message => Number(message.split(':')[0]));
+        reply({commID: secondID, result: true, message: 'second'});
+        reply({commID: firstID, result: true, message: 'first'});
+        t.same([(await first).message, (await second).message], ['first', 'second']);
+        // a repeated response and a response after the deadline are not kept
+        reply({commID: firstID, result: true, message: 'again'});
+        const late = helper.request('late', 'mesh', 'sync', 10);
+        t.equal(await late, false);
+        reply({commID: firstID + 2, result: true, message: 'late'});
+        t.same(helper.responseBuffer, []);
+        // the connection is still usable
+        const next = helper.request('next', 'mesh');
+        reply({commID: firstID + 3, result: true, message: 'next'});
+        t.equal((await next).message, 'next');
+    });
+
     await suite.test('requests wait longer than s3h waits for Tello', async t => {
         const helper = new Helper({});
         const now = Date.now;

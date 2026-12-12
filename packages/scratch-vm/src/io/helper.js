@@ -34,6 +34,8 @@ class Helper extends JSONRPC{
 
         this._watchdogTerminater = false;
         this._responseBuffer = [];
+        // commIDs of the requests still waiting for a response
+        this._pendingRequests = new Set();
 
         this._meshSensors = {};
 
@@ -192,7 +194,17 @@ class Helper extends JSONRPC{
 
     _onMessage(sock){
         //log.log('an message is received from the WebSocket for helper:', this._comm.sock.url);
-        const response = JSON.parse(sock.data);
+        let response = null;
+        try{
+            response = JSON.parse(sock.data);
+        }catch(e){
+            log.warn('helper ignored a message that is not JSON:', sock.data, e.message);
+            return;
+        }
+        if(!response || typeof response !== 'object'){
+            log.warn('helper ignored a message that is not an object:', sock.data);
+            return;
+        }
         //log.log(response);
         if(response.commID === -1){
             if(response.message === 'broadcast'){
@@ -214,9 +226,12 @@ class Helper extends JSONRPC{
             }
         }else if(response.commID === 0){
             log.log('notify (not implemented yet):', response);
-        }else{
+        }else if(this._pendingRequests.has(response.commID)){
             //log.log('mesh: ', response.message);
             this._responseBuffer.push(response);
+        }else{
+            // a late response after the deadline, or another response to an answered request
+            log.log('helper ignored a response to no waiting request:', response);
         }
     }
 
@@ -283,9 +298,11 @@ class Helper extends JSONRPC{
             }
         }
         log.log('helper request:', req);
+        this._pendingRequests.add(commID);
         try{
             socket.send(req);
         }catch(e){
+            this._pendingRequests.delete(commID);
             log.error('helper request could not be sent:', req, e);
             return Promise.resolve(false);
         }
@@ -295,10 +312,12 @@ class Helper extends JSONRPC{
                 const responses = this.getResponse(commID);
                 if(responses && responses.length){
                     clearInterval(watchdog);
+                    this._pendingRequests.delete(commID);
                     log.log('helper response:', responses[0]);
                     resolve(responses[0]);
                 }else if(this._comm.sock !== socket || socket.readyState !== WebSocket.OPEN || Date.now() >= deadline){
                     clearInterval(watchdog);
+                    this._pendingRequests.delete(commID);
                     log.warn('helper request timed out or disconnected:', req);
                     resolve(false);
                 }
