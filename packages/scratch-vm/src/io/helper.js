@@ -13,10 +13,17 @@ const Variable = require('../engine/variable');
 const JSONRPC = require('../util/jsonrpc');
 const log = require('../util/log');
 
-const LOCATION = { port:5963, endpoint:'jtS3H' };
+const LOCATION = {port: 5963, endpoint: 'jtS3H'};
+
+/**
+ * quote a name or a value of a Mesh message (Remote Sensors Protocol)
+ * @param {string|number|boolean} token - the name or the value
+ * @returns {string} - the token in quotes, with `""` for a quote in it
+ */
+const quoteMeshToken = token => `"${String(token).replace(/"/g, '""')}"`;
 
 class Helper extends JSONRPC{
-    constructor(runtime){
+    constructor (runtime){
         super(runtime);
 
         this._comm = {};
@@ -44,13 +51,13 @@ class Helper extends JSONRPC{
 
     /**
      * is open
-     * @returns {boolean} true if connection has been established with jtS3Helper 
+     * @returns {boolean} true if connection has been established with jtS3Helper
      */
-    isOpen(){
+    isOpen (){
         return Boolean(this._comm.sock && this._comm.sock.readyState === WebSocket.OPEN);
     }
 
-    get connectionGeneration(){
+    get connectionGeneration (){
         return this._connectionGeneration;
     }
 
@@ -65,7 +72,17 @@ class Helper extends JSONRPC{
         }
 
         return new Promise(resolve => {
-            const interval = setInterval(() => {
+            let interval = null;
+            const timeout = setTimeout(() => {
+                clearInterval(interval);
+                const connected = this.isOpen();
+                if (!connected) {
+                    log.warn('helper WebSocket did not connect within five seconds:', this._lastConnectionURL);
+                }
+                log.log('helper WebSock connection:', this._lastConnectionURL);
+                resolve(connected);
+            }, 5000);
+            interval = setInterval(() => {
                 if (this.isOpen()) {
                     clearInterval(interval);
                     clearTimeout(timeout);
@@ -73,34 +90,27 @@ class Helper extends JSONRPC{
                     resolve(true);
                 }
             }, 10);
-            const timeout = setTimeout(() => {
-                clearInterval(interval);
-                const connected = this.isOpen();
-                if (!connected) log.warn('helper WebSocket did not connect within five seconds:', this._lastConnectionURL);
-                log.log('helper WebSock connection:', this._lastConnectionURL);
-                resolve(connected);
-            }, 5000);
         });
     }
 
     /**
      * open helper WebSocket
-     * @param {object} param 
+     * @param {object} param - connection settings: host, port and endpoint
      * @returns {Promise} - returns true if successed
      */
-    open(param){
+    open (param){
         this._reconnectEnabled = true;
         clearTimeout(this._reconnectTimer);
         this._reconnectTimer = null;
-        if(this.isOpen()){
+        if (this.isOpen()){
             return Promise.resolve(true);
         }
-        if(this._connecting){
+        if (this._connecting){
             return this._connecting;
         }
-        if(param){
-            for(const key of ['host', 'port', 'endpoint']){
-                if(Object.prototype.hasOwnProperty.call(param, key)){
+        if (param){
+            for (const key of ['host', 'port', 'endpoint']){
+                if (Object.prototype.hasOwnProperty.call(param, key)){
                     this._comm[key] = param[key];
                 }
             }
@@ -109,11 +119,11 @@ class Helper extends JSONRPC{
         const url = `ws://${this._comm.host}:${this._comm.port}/${this._comm.endpoint}`;
         this._lastConnectionURL = url;
         let socket;
-        try{
+        try {
             log.log('helper attempt to connect', url);
             socket = new WebSocket(url);
             this._lastConnectionURL = socket.url;
-        }catch(exception){
+        } catch (exception){
             log.error('unable to open WebSocket for helper:', url, exception);
             this._scheduleReconnect();
             return Promise.resolve(false);
@@ -132,82 +142,82 @@ class Helper extends JSONRPC{
                 resolve(result);
             };
             socket.addEventListener('open', () => {
-                if(this._comm.sock !== socket || !this._finishConnection) return;
+                if (this._comm.sock !== socket || !this._finishConnection) return;
                 log.log('helper WebSocket connected:', url);
                 this._finishConnection(true);
             });
             socket.addEventListener('close', () => {
-                if(this._comm.sock !== socket) return;
+                if (this._comm.sock !== socket) return;
                 this._comm.sock = null;
                 this._connectionGeneration++;
                 this._meshSensors = {};
-                if(this._finishConnection){
+                if (this._finishConnection){
                     log.error('helper WebSocket closed before connecting:', url);
                     this._finishConnection(false);
-                }else{
+                } else {
                     log.log('helper WebSocket closed:', url);
                 }
                 this._scheduleReconnect();
             });
             socket.addEventListener('error', event => {
-                if(this._comm.sock !== socket) return;
+                if (this._comm.sock !== socket) return;
                 log.error('helper WebSocket error:', url, event);
-                if(this._finishConnection){
+                if (this._finishConnection){
                     this._disconnect(socket);
                     this._scheduleReconnect();
                 }
             });
             socket.addEventListener('message', event => {
-                if(this._comm.sock === socket) this._onMessage(event);
+                if (this._comm.sock === socket) this._onMessage(event);
             });
         });
         return this._connecting;
     }
 
-    _scheduleReconnect(){
-        if(!this._reconnectEnabled || this._reconnectTimer !== null) return;
+    _scheduleReconnect (){
+        if (!this._reconnectEnabled || this._reconnectTimer !== null) return;
         this._reconnectTimer = setTimeout(() => {
             this._reconnectTimer = null;
-            if(this._reconnectEnabled) this.open();
+            if (this._reconnectEnabled) this.open();
         }, 1000);
-        if(this._reconnectTimer && typeof this._reconnectTimer.unref === 'function'){
+        if (this._reconnectTimer && typeof this._reconnectTimer.unref === 'function'){
             this._reconnectTimer.unref();
         }
     }
 
-    _disconnect(socket){
-        if(this._comm.sock !== socket) return;
+    _disconnect (socket){
+        if (this._comm.sock !== socket) return;
         this._comm.sock = null;
-        if(socket){
+        if (socket){
             this._connectionGeneration++;
             this._meshSensors = {};
         }
-        if(this._finishConnection) this._finishConnection(false);
-        if(socket){
-            try{
+        if (this._finishConnection) this._finishConnection(false);
+        if (socket){
+            try {
                 socket.close();
-            }catch(e){
+            } catch (e){
                 log.error('unable to close WebSocket for helper:', e);
             }
         }
     }
 
-    _onMessage(sock){
-        //log.log('an message is received from the WebSocket for helper:', this._comm.sock.url);
+    _onMessage (sock){
+        // log.log('an message is received from the WebSocket for helper:', this._comm.sock.url);
         let response = null;
-        try{
+        try {
             response = JSON.parse(sock.data);
-        }catch(e){
+        } catch (e){
             log.warn('helper ignored a message that is not JSON:', sock.data, e.message);
             return;
         }
-        if(!response || typeof response !== 'object'){
+        if (!response || typeof response !== 'object'){
             log.warn('helper ignored a message that is not an object:', sock.data);
             return;
         }
-        //log.log(response);
-        if(response.commID === -1){
-            if(response.message === 'broadcast'){
+        // log.log(response);
+        if (response.commID === -1){
+            if (response.message === 'broadcast'){
                 log.log('broadcast invoked: ', response.key);
                 const broadcastVar = dispatch.services.runtime.getTargetForStage().lookupBroadcastMsg(
                     null, response.key);
@@ -217,44 +227,44 @@ class Helper extends JSONRPC{
                     dispatch.services.runtime.startHats('event_whenbroadcastreceived', {
                         BROADCAST_OPTION: broadcastOption
                     });
-                }else{
+                } else {
                     log.log('broadcast not found');
                 }
-            }else if(response.message === 'sensor-update'){
+            } else if (response.message === 'sensor-update'){
                 this._meshSensors[response.key] = response.value;
                 log.log(this._meshSensors);
             }
-        }else if(response.commID === 0){
+        } else if (response.commID === 0){
             log.log('notify (not implemented yet):', response);
-        }else if(this._pendingRequests.has(response.commID)){
-            //log.log('mesh: ', response.message);
+        } else if (this._pendingRequests.has(response.commID)){
+            // log.log('mesh: ', response.message);
             this._responseBuffer.push(response);
-        }else{
+        } else {
             // a late response after the deadline, or another response to an answered request
             log.log('helper ignored a response to no waiting request:', response);
         }
     }
 
-    get responseBuffer(){
+    get responseBuffer (){
         return this._responseBuffer;
     }
 
-    get meshSensors(){
+    get meshSensors (){
         return this._meshSensors;
     }
 
-    getResponse(commID){
+    getResponse (commID){
         let result = null;
         let idx = 0;
         let len = this._responseBuffer.length;
-        if(len){
+        if (len){
             result = [];
-            while(idx < len){
-                if(this._responseBuffer[idx].commID === commID){
+            while (idx < len){
+                if (this._responseBuffer[idx].commID === commID){
                     result.push(this._responseBuffer[idx]);
-                    this._responseBuffer.splice(idx,1);
+                    this._responseBuffer.splice(idx, 1);
                     len--;
-                }else{
+                } else {
                     idx++;
                 }
             }
@@ -262,36 +272,41 @@ class Helper extends JSONRPC{
         return result;
     }
 
-    getMeshSensorValue(name = null){
+    getMeshSensorValue (name = null){
         const result = {result: false, message: 'sensor not found', value: null};
-        if(name && this._meshSensors.hasOwnProperty(name)){
+        if (name && Object.prototype.hasOwnProperty.call(this._meshSensors, name)){
             result.result = true;
             result.value = this._meshSensors[name];
-            result.message = 'sensor-update ' + name + ' ' + result.value;
+            result.message = `sensor-update ${name} ${result.value}`;
         }
         return result;
     }
 
-    clearResponseBuffer(){
+    clearResponseBuffer (){
         this._responseBuffer = [];
         return;
     }
 
-    request(message = 'command', target = 'module', type = 'sync', timeout = null){
+    request (message = 'command', target = 'module', type = 'sync', timeout = null){
         const socket = this._comm.sock;
-        if(!this.isOpen()){
+        if (!this.isOpen()){
             log.warn('helper request failed: WebSocket is not connected:', this._lastConnectionURL);
             return Promise.resolve(false);
         }
         const commID = (++this._comm.id);
-        const req = commID + ':' + target + ':' + type + ':' + message;
+        const req = `${commID}:${target}:${type}:${message}`;
         let limit = timeout;
-        if(limit === null){
-            if(type === 'async' || type === 'broadcast'){
-                limit = 1;
-            }else if(type === 'status'){
+        if (limit === null){
+            if (type === 'async' || type === 'broadcast'){
+                // s3h replies right after sending, so this takes milliseconds
+                // and returns whether the command was sent.
                 limit = 1000;
-            }else{
+            } else if (type === 'status'){
+                limit = 1000;
+            } else if (target === 'microbit'){
+                // s3h gives up a Bluetooth operation after 10 seconds and replies the reason.
+                limit = 15000;
+            } else {
                 // s3h waits for Tello for up to 30 seconds. Giving up earlier than that would
                 // start the next block while Tello is still moving.
                 limit = (target === 'tello' || target === 'module') ? 40000 : 10000;
@@ -299,9 +314,9 @@ class Helper extends JSONRPC{
         }
         log.log('helper request:', req);
         this._pendingRequests.add(commID);
-        try{
+        try {
             socket.send(req);
-        }catch(e){
+        } catch (e){
             this._pendingRequests.delete(commID);
             log.error('helper request could not be sent:', req, e);
             return Promise.resolve(false);
@@ -310,12 +325,13 @@ class Helper extends JSONRPC{
             const deadline = Date.now() + limit;
             const watchdog = setInterval(() => {
                 const responses = this.getResponse(commID);
-                if(responses && responses.length){
+                if (responses && responses.length){
                     clearInterval(watchdog);
                     this._pendingRequests.delete(commID);
                     log.log('helper response:', responses[0]);
                     resolve(responses[0]);
-                }else if(this._comm.sock !== socket || socket.readyState !== WebSocket.OPEN || Date.now() >= deadline){
+                } else if (this._comm.sock !== socket || socket.readyState !== WebSocket.OPEN ||
+                    Date.now() >= deadline){
                     clearInterval(watchdog);
                     this._pendingRequests.delete(commID);
                     log.warn('helper request timed out or disconnected:', req);
@@ -325,7 +341,7 @@ class Helper extends JSONRPC{
         });
     }
 
-    close(){
+    close (){
         this._watchdogTerminater = true;
         this._reconnectEnabled = false;
         clearTimeout(this._reconnectTimer);
@@ -336,24 +352,24 @@ class Helper extends JSONRPC{
 
     /**
      * has been called from setter on Variable
-     * @param {Variable} variable 
+     * @param {Variable} variable - the variable whose value has changed
      */
-    onChangeVariable(variable){
-        if(this.isOpen()){
-            this.request('sensor-update "' + variable.name + '" "' + variable.value + '"', 'mesh');
-        }else{
+    onChangeVariable (variable){
+        if (this.isOpen()){
+            this.request(`sensor-update ${quoteMeshToken(variable.name)} ${quoteMeshToken(variable.value)}`, 'mesh');
+        } else {
             log.log('helper: onChangeVariable: unable to connect:', this._lastConnectionURL);
         }
     }
 
     /**
      * has been called from broadcast[AndWait] on scratch3_event
-     * @param {Variable} variable 
+     * @param {string} variable - the name of the broadcast message
      */
-    onBroadcast(variable){
-        if(this.isOpen()){
-            this.request('broadcast "' + variable + '"', 'mesh');
-        }else{
+    onBroadcast (variable){
+        if (this.isOpen()){
+            this.request(`broadcast ${quoteMeshToken(variable)}`, 'mesh');
+        } else {
             log.log('helper: onBroadCast: unable to connect:', this._lastConnectionURL);
         }
     }

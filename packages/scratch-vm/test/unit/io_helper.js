@@ -55,7 +55,11 @@ test('helper connection lifecycle', async suite => {
             MockWebSocket.instances.at(-1).emit('open');
             target.createVariable('id', 'score', Variable.SCALAR_TYPE, false);
             target.variables.id.value = 42;
-            t.same(requests, [['sensor-update "score" "42"', 'mesh']]);
+            target.variables.id.value = 'say "hi"';
+            t.same(requests, [
+                ['sensor-update "score" "42"', 'mesh'],
+                ['sensor-update "score" "say ""hi"""', 'mesh']
+            ]);
         } finally {
             helper.close();
         }
@@ -278,6 +282,18 @@ test('helper connection lifecycle', async suite => {
         t.equal((await next).message, 'next');
     });
 
+    await suite.test('an async request returns whether s3h sent it', async t => {
+        const helper = new Helper({});
+        t.teardown(() => helper.close());
+        const socket = MockWebSocket.instances.at(-1);
+        socket.emit('open');
+        const pending = helper.request('stop', 'tello', 'async');
+        const commID = Number(socket.sent.at(-1).split(':')[0]);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        socket.emit('message', {data: JSON.stringify({commID, result: true, message: 'sent as async'})});
+        t.same(await pending, {commID, result: true, message: 'sent as async'});
+    });
+
     await suite.test('requests wait longer than s3h waits for Tello', async t => {
         const helper = new Helper({});
         const now = Date.now;
@@ -292,7 +308,9 @@ test('helper connection lifecycle', async suite => {
             [['forward 500', 'tello'], 40],
             [['disconnect', 'module'], 40],
             [['start', 'mesh'], 10],
-            [['h', 'tello', 'status'], 1]
+            [['read modelNumberString', 'microbit'], 15],
+            [['h', 'tello', 'status'], 1],
+            [['stop', 'tello', 'async'], 1]
         ]) {
             let response;
             helper.request(...args).then(result => {
@@ -300,7 +318,7 @@ test('helper connection lifecycle', async suite => {
             });
             offset += (seconds * 1000) - 500;
             await new Promise(resolve => setTimeout(resolve, 50));
-            t.equal(response, undefined, args);
+            t.type(response, 'undefined', args);
             offset += 1000;
             await new Promise(resolve => setTimeout(resolve, 50));
             t.equal(response, false, args);
@@ -323,7 +341,7 @@ test('helper connection lifecycle', async suite => {
         t.equal(commands.length, 31);
         for (const {opcode} of commands) {
             const args = {TELLOID: 'test', CM: 50, DEGREE: 90, DIRECTION: 'f', SPEED: 50, MDIRECTION: 0};
-            t.equal(await tello[opcode](args), undefined, opcode);
+            t.type(await tello[opcode](args), 'undefined', opcode);
         }
         t.equal(tello.lastResponse(), 'ok');
         t.notOk(tello.getInfo().blocks.some(block => /TELLO(?!-)/.test((block.text || '').replace(/\[\w+\]/g, ''))));
@@ -333,11 +351,11 @@ test('helper connection lifecycle', async suite => {
         const reply = {result: true, message: '192.0.2.1 (ethernet)'};
         const mesh = new Mesh({ioDevices: {helper: {connectionGeneration: 0, request: async () => reply}}});
         t.equal(mesh.lastResponse(), '');
-        t.equal(await mesh.startMeshServer(), undefined);
+        t.type(await mesh.startMeshServer(), 'undefined');
         t.equal(mesh.lastResponse(), '192.0.2.1 (ethernet)');
-        t.equal(await mesh.connectMesh({HOST: '192.0.2.2'}), undefined);
+        t.type(await mesh.connectMesh({HOST: '192.0.2.2'}), 'undefined');
         t.equal(mesh.lastResponse(), 'server is already running on this host');
-        t.equal(await mesh.stopMesh(), undefined);
+        t.type(await mesh.stopMesh(), 'undefined');
         t.ok(mesh.getInfo().blocks.some(block => block.opcode === 'lastResponse' && block.blockType === 'reporter'));
     });
 
@@ -361,7 +379,7 @@ test('helper connection lifecycle', async suite => {
             return {result: false, message: 'device rejected'};
         }};
         const tello = new Tello({ioDevices: {helper}});
-        t.equal(await tello.connect({TELLOID: 'test'}), undefined);
+        t.type(await tello.connect({TELLOID: 'test'}), 'undefined');
         t.equal(tello.lastResponse(), 'device rejected');
         t.equal(requests.length, 1);
         t.equal(tello.lastResult(), false);
@@ -443,7 +461,7 @@ test('helper connection lifecycle', async suite => {
         const pending = extension.startMeshServer();
         helper.close();
         reply({result: true, message: 'stale'});
-        t.equal(await pending, undefined);
+        t.type(await pending, 'undefined');
         t.equal(extension.lastResponse(), 'helper disconnected');
         t.equal(extension.showIPAddress(), null);
     });
