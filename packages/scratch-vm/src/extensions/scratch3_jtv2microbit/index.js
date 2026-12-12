@@ -32,7 +32,8 @@ const menuIconURI = blockIconURI;
 const NAME_PREFIX = 'BBC micro:bit';
 const CONNECT_TIMEOUT = 60000;
 const CALIBRATION_TIMEOUT = 180000;
-const POLL_INTERVAL = 100;
+/** check the buttons every 50 ms, fast enough for 16 presses a second */
+const POLL_INTERVAL = 50;
 const STATUS_INTERVAL = 1000;
 /** a monitor evaluates reporters every frame; reuse a sensor value this long (ms) */
 const SENSOR_CACHE_TIME = 100;
