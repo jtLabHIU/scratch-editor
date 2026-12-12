@@ -15,7 +15,6 @@
 const ArgumentType = require('../../extension-support/argument-type');
 const BlockType = require('../../extension-support/block-type');
 const Cast = require('../../util/cast');
-const formatMessage = require('format-message');
 
 /**
  * Icon svg to be displayed at the left edge of each extension block, encoded as a data URI.
@@ -170,11 +169,7 @@ class Scratch3jtv2microbit {
     getInfo () {
         return {
             id: 'jtv2microbit',
-            name: formatMessage({
-                id: 'jtv2microbit.categoryName',
-                default: 'micro:bit (jtV2)',
-                description: 'Label for the jtV2microbit extension category'
-            }),
+            name: 'micro:bit (jtV2)',
             menuIconURI: menuIconURI,
             blockIconURI: blockIconURI,
             blocks: [

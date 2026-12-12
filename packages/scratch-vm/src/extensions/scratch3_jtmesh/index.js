@@ -12,7 +12,6 @@ const ArgumentType = require('../../extension-support/argument-type');
 const BlockType = require('../../extension-support/block-type');
 const Cast = require('../../util/cast');
 const log = require('../../util/log');
-const formatMessage = require('format-message');
 const dispatch = require('../../dispatch/central-dispatch');
 
 /**
@@ -106,11 +105,7 @@ class Scratch3jtmesh {
     getInfo () {
         return {
             id: 'jtmesh',
-            name: formatMessage({
-                id: 'jtmesh.categoryName',
-                default: 'jtMesh',
-                description: 'Label for the jtMesh extension category'
-            }),
+            name: 'jtMesh',
             menuIconURI: menuIconURI,
             blockIconURI: blockIconURI,
             blocks: [
