@@ -350,6 +350,29 @@ test('helper connection lifecycle', async suite => {
         t.same(await pending, {commID, result: true, message: 'sent as async'});
     });
 
+    await suite.test('logs hide the password of the Tello Wi-Fi commands', async t => {
+        const helper = new Helper({});
+        t.teardown(() => helper.close());
+        const socket = MockWebSocket.instances.at(-1);
+        socket.emit('open');
+        const messages = [];
+        const originalLog = log.log;
+        log.log = (...args) => messages.push(args.join(' '));
+        try {
+            const pending = helper.request('ap HomeAP secret', 'tello');
+            const commID = Number(socket.sent.at(-1).split(':')[0]);
+            t.equal(socket.sent.at(-1), `${commID}:tello:sync:ap HomeAP secret`);
+            socket.emit('message', {data: JSON.stringify({commID, result: true, message: 'ok'})});
+            await pending;
+            helper.request('wifi?', 'tello');
+        } finally {
+            log.log = originalLog;
+        }
+        t.ok(messages.some(message => message.includes(':tello:sync:ap HomeAP ***')));
+        t.ok(messages.some(message => message.includes(':tello:sync:wifi?')));
+        t.ok(messages.every(message => !message.includes('secret')));
+    });
+
     await suite.test('requests wait longer than s3h waits for Tello', async t => {
         const helper = new Helper({});
         const now = Date.now;

@@ -21,6 +21,14 @@ const LOCATION = {port: 5963, endpoint: 'jtS3H'};
  */
 const quoteMeshToken = token => `"${String(token).replace(/"/g, '""')}"`;
 
+/**
+ * hide the password of the Tello Wi-Fi commands `wifi <SSID> <password>` and
+ * `ap <SSID> <password>` for logs; the request sent to s3h is not changed
+ * @param {string} command - a command to s3h
+ * @returns {string} - the command with `***` for the password
+ */
+const maskSecrets = command => String(command).replace(/^(\s*(?:wifi|ap)\s+\S+\s+)\S[\s\S]*$/, '$1***');
+
 class Helper extends JSONRPC{
     constructor (runtime){
         super(runtime);
@@ -311,6 +319,8 @@ class Helper extends JSONRPC{
         }
         const commID = (++this._comm.id);
         const req = `${commID}:${target}:${type}:${message}`;
+        // the request for logs, without a Wi-Fi password
+        const logReq = `${commID}:${target}:${type}:${maskSecrets(message)}`;
         let limit = timeout;
         if (limit === null){
             if (type === 'async' || type === 'broadcast'){
@@ -328,13 +338,13 @@ class Helper extends JSONRPC{
                 limit = (target === 'tello' || target === 'module') ? 40000 : 10000;
             }
         }
-        log.log('helper request:', req);
+        log.log('helper request:', logReq);
         this._pendingRequests.add(commID);
         try {
             socket.send(req);
         } catch (e){
             this._pendingRequests.delete(commID);
-            log.error('helper request could not be sent:', req, e);
+            log.error('helper request could not be sent:', logReq, e);
             return Promise.resolve(false);
         }
         return new Promise(resolve => {
@@ -350,7 +360,7 @@ class Helper extends JSONRPC{
                     Date.now() >= deadline){
                     clearInterval(watchdog);
                     this._pendingRequests.delete(commID);
-                    log.warn('helper request timed out or disconnected:', req);
+                    log.warn('helper request timed out or disconnected:', logReq);
                     resolve(false);
                 }
             }, 5);
