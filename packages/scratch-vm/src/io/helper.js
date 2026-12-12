@@ -8,7 +8,6 @@
  * @copyright (C) 2019-2026 jtLab, Hokkaido Information University
  */
 
-const dispatch = require('../dispatch/central-dispatch');
 const Variable = require('../engine/variable');
 const JSONRPC = require('../util/jsonrpc');
 const log = require('../util/log');
@@ -25,6 +24,9 @@ const quoteMeshToken = token => `"${String(token).replace(/"/g, '""')}"`;
 class Helper extends JSONRPC{
     constructor (runtime){
         super(runtime);
+
+        // the runtime owning this helper, where broadcasts from Mesh start scripts
+        this._runtime = runtime;
 
         this._comm = {};
         this._comm.host = 'localhost';
@@ -221,18 +223,7 @@ class Helper extends JSONRPC{
         // log.log(response);
         if (response.commID === -1){
             if (response.message === 'broadcast'){
-                log.log('broadcast invoked: ', response.key);
-                const broadcastVar = dispatch.services.runtime.getTargetForStage().lookupBroadcastMsg(
-                    null, response.key);
-                if (broadcastVar) {
-                    log.log('broadcast lookup successed');
-                    const broadcastOption = response.key;
-                    dispatch.services.runtime.startHats('event_whenbroadcastreceived', {
-                        BROADCAST_OPTION: broadcastOption
-                    });
-                } else {
-                    log.log('broadcast not found');
-                }
+                this._receiveBroadcast(response.key);
             } else if (response.message === 'sensor-update'){
                 this._meshSensors[response.key] = response.value;
                 log.log(this._meshSensors);
@@ -246,6 +237,28 @@ class Helper extends JSONRPC{
             // a late response after the deadline, or another response to an answered request
             log.log('helper ignored a response to no waiting request:', response);
         }
+    }
+
+    /**
+     * start the scripts of the owning runtime that receive a broadcast from Mesh
+     * @param {string} name - the name of the broadcast message
+     */
+    _receiveBroadcast (name){
+        log.log('broadcast invoked: ', name);
+        const runtime = this._runtime;
+        const stage = runtime && typeof runtime.getTargetForStage === 'function' ?
+            runtime.getTargetForStage() : null;
+        if (!stage){
+            log.log('broadcast ignored without a stage:', name);
+            return;
+        }
+        if (!stage.lookupBroadcastMsg(null, name)){
+            log.log('broadcast not found:', name);
+            return;
+        }
+        runtime.startHats('event_whenbroadcastreceived', {
+            BROADCAST_OPTION: name
+        });
     }
 
     get responseBuffer (){

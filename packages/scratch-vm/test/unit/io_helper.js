@@ -139,6 +139,47 @@ test('helper connection lifecycle', async suite => {
         t.equal(helper.isOpen(), false);
     });
 
+    await suite.test('a broadcast from Mesh starts the scripts of the runtime owning the helper', async t => {
+        const makeRuntime = () => {
+            const runtime = new Runtime();
+            const stage = new Target(runtime);
+            stage.isStage = true;
+            runtime.targets.push(stage);
+            stage.createVariable('msg', 'go', Variable.BROADCAST_MESSAGE_TYPE, false);
+            const started = [];
+            runtime.startHats = (...args) => started.push(args);
+            return {runtime, started};
+        };
+        const first = makeRuntime();
+        const firstSocket = MockWebSocket.instances.at(-1);
+        const second = makeRuntime();
+        t.teardown(() => {
+            first.runtime.ioDevices.helper.close();
+            second.runtime.ioDevices.helper.close();
+        });
+        firstSocket.emit('open');
+        firstSocket.emit('message', {data: JSON.stringify({commID: -1, message: 'broadcast', key: 'go'})});
+        firstSocket.emit('message', {data: JSON.stringify({commID: -1, message: 'broadcast', key: 'unknown'})});
+        t.same(first.started, [['event_whenbroadcastreceived', {BROADCAST_OPTION: 'go'}]]);
+        t.same(second.started, []);
+    });
+
+    await suite.test('a broadcast from Mesh without a stage is ignored', async t => {
+        const runtime = new Runtime();
+        const socket = MockWebSocket.instances.at(-1);
+        const helper = new Helper({});
+        const bareSocket = MockWebSocket.instances.at(-1);
+        t.teardown(() => {
+            runtime.ioDevices.helper.close();
+            helper.close();
+        });
+        const message = {data: JSON.stringify({commID: -1, message: 'broadcast', key: 'go'})};
+        socket.emit('open');
+        bareSocket.emit('open');
+        t.doesNotThrow(() => socket.emit('message', message));
+        t.doesNotThrow(() => bareSocket.emit('message', message));
+    });
+
     await suite.test('disconnected notifications log the last attempted URL once per connection', async t => {
         const helper = new Helper({});
         t.teardown(() => helper.close());
