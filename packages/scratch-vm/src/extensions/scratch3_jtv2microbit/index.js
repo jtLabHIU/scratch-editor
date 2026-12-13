@@ -32,11 +32,13 @@ const menuIconURI = blockIconURI;
 const NAME_PREFIX = 'BBC micro:bit';
 const CONNECT_TIMEOUT = 60000;
 const CALIBRATION_TIMEOUT = 180000;
-/** check the buttons every 50 ms, fast enough for 16 presses a second */
-const POLL_INTERVAL = 50;
+/**
+ * one frame of the GUI, which runs the VM in compatibility mode at 30 fps (ms):
+ * the buttons are checked every frame, since a hat starts on the next frame anyway,
+ * and a sensor value is read once a frame, since a monitor evaluates it every frame
+ */
+const FRAME_INTERVAL = 1000 / 30;
 const STATUS_INTERVAL = 1000;
-/** a monitor evaluates reporters every frame; reuse a sensor value this long (ms) */
-const SENSOR_CACHE_TIME = 100;
 /** ledText accepts up to 20 bytes */
 const MAX_TEXT_LENGTH = 20;
 
@@ -400,10 +402,10 @@ class Scratch3jtv2microbit {
                     this._lastMessage = 'micro:bitとの接続が切れました。';
                     return;
                 }
-                this._pollTimer = setTimeout(poll, POLL_INTERVAL);
+                this._pollTimer = setTimeout(poll, FRAME_INTERVAL);
             });
         };
-        this._pollTimer = setTimeout(poll, POLL_INTERVAL);
+        this._pollTimer = setTimeout(poll, FRAME_INTERVAL);
     }
 
     _stopPolling () {
@@ -478,7 +480,7 @@ class Scratch3jtv2microbit {
         // Share one request among the evaluations of a frame and reuse a fresh value.
         const bearing = this._bearing;
         if (bearing.pending) return bearing.pending;
-        if (Date.now() - bearing.time < SENSOR_CACHE_TIME) return bearing.value;
+        if (Date.now() - bearing.time < FRAME_INTERVAL) return bearing.value;
         bearing.pending = this._request('read magnetometerBearing').then(response => {
             let value = '';
             if (!response.result) {
