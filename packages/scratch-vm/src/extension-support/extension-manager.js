@@ -17,6 +17,7 @@ const builtinExtensions = {
     jttello: () => require('../extensions/scratch3_jttello'),
     jthttp: () => require('../extensions/scratch3_jthttp'),
     jtv2microbit: () => require('../extensions/scratch3_jtv2microbit'),
+    jtmicrobituart: () => require('../extensions/scratch3_jtmicrobituart'),
     pen: () => require('../extensions/scratch3_pen'),
     wedo2: () => require('../extensions/scratch3_wedo2'),
     music: () => require('../extensions/scratch3_music'),

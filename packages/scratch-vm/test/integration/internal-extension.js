@@ -175,6 +175,30 @@ test('load jtV2microbit separately from jtMesh', async t => {
     }
 });
 
+test('load micro:bit (UART) next to micro:bit (GATT)', async t => {
+    const vm = new VirtualMachine();
+    const requests = [];
+    vm.runtime.ioDevices.helper.request = (...args) => {
+        requests.push(args);
+        return Promise.resolve({commID: requests.length, result: false, message: 'Device not found'});
+    };
+    try {
+        vm.extensionManager.loadExtensionIdSync('jtv2microbit');
+        vm.extensionManager.loadExtensionIdSync('jtmicrobituart');
+        t.ok(vm.extensionManager.isExtensionLoaded('jtmicrobituart'));
+        const connect = vm.runtime.getOpcodeFunction('jtmicrobituart_connect');
+        t.type(vm.runtime.getOpcodeFunction('jtmicrobituart_playTone'), 'function');
+        t.equal(await connect({NAME: 'pogot'}), undefined);
+        t.equal(vm.runtime.getOpcodeFunction('jtmicrobituart_lastResponse')(), 'Device not found');
+        t.same(requests, [
+            ['disconnect', 'microbit', 'sync', null],
+            ['connect BBC micro:bit [pogot]', 'microbit', 'sync', 60000]
+        ]);
+    } finally {
+        vm.runtime.ioDevices.helper.close();
+    }
+});
+
 test('load jtTello and dispatch commands through the helper', async t => {
     const vm = new VirtualMachine();
     const requests = [];

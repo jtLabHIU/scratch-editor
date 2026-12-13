@@ -148,6 +148,28 @@ export default [
     {
         name: (
             <FormattedMessage
+                defaultMessage="micro:bit (UART)"
+                description="Name for the 'micro:bit (UART)' extension"
+                id="gui.extension.jtmicrobituart.name"
+            />
+        ),
+        extensionId: 'jtmicrobituart',
+        collaborator: 'jtLab, Hokkaido Information University',
+        iconURL: microbitIconURL,
+        insetIconURL: microbitInsetIconURL,
+        description: (
+            <FormattedMessage
+                defaultMessage="micro:bit V1/V2 running the jtScratch micro:bit (UART) program, through jtS3H"
+                description="Description for the 'micro:bit (UART)' extension"
+                id="gui.extension.jtmicrobituart.description"
+            />
+        ),
+        bluetoothRequired: true,
+        featured: true
+    },
+    {
+        name: (
+            <FormattedMessage
                 defaultMessage="Music"
                 description="Name for the 'Music' extension"
                 id="gui.extension.music.name"
