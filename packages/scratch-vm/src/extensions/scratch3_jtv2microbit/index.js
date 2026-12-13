@@ -39,6 +39,11 @@ const CALIBRATION_TIMEOUT = 180000;
  */
 const FRAME_INTERVAL = 1000 / 30;
 const STATUS_INTERVAL = 1000;
+/**
+ * a V2 compass reads exactly 0 while uncalibrated; a calibrated one jitters by a few degrees
+ * even at rest, so this many reads of 0 in a row, a frame apart, are taken as uncalibrated
+ */
+const UNCALIBRATED_ZERO_READS = 10;
 /** ledText accepts up to 20 bytes */
 const MAX_TEXT_LENGTH = 20;
 
@@ -258,6 +263,11 @@ class Scratch3jtv2microbit {
                     opcode: 'getBearing',
                     text: '方角',
                     blockType: BlockType.REPORTER
+                },
+                {
+                    opcode: 'isCompassCalibrated',
+                    text: 'コンパスが校正されている',
+                    blockType: BlockType.BOOLEAN
                 },
                 {
                     opcode: 'calibrateCompass',
@@ -496,6 +506,35 @@ class Scratch3jtv2microbit {
             return value;
         });
         return bearing.pending;
+    }
+
+    /**
+     * whether the compass is calibrated: a V1 returns an empty bearing when it is not, and a V2
+     * returns 0, which one value cannot tell apart from north; see UNCALIBRATED_ZERO_READS
+     * @returns {Promise<boolean>} - false also when not connected or the read fails
+     */
+    isCompassCalibrated () {
+        this._syncConnection();
+        if (!this._connected) {
+            this._lastMessage = MESSAGES.notConnected;
+            return Promise.resolve(false);
+        }
+        const read = remaining => this._request('read magnetometerBearing').then(response => {
+            if (!response.result) {
+                this._fail(response);
+                return false;
+            }
+            if (response.message.length >= 4 &&
+                parseInt(response.message.slice(2, 4) + response.message.slice(0, 2), 16) !== 0) {
+                return true;
+            }
+            if (response.message.length < 4 || remaining <= 1) {
+                this._lastMessage = MESSAGES.uncalibrated;
+                return false;
+            }
+            return new Promise(resolve => setTimeout(resolve, FRAME_INTERVAL)).then(() => read(remaining - 1));
+        });
+        return read(UNCALIBRATED_ZERO_READS);
     }
 
     calibrateCompass () {

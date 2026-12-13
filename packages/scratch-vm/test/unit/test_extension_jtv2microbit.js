@@ -64,7 +64,8 @@ tap.test('getInfo lists the micro:bit blocks', async t => {
         .map(block => block.opcode);
     t.same(opcodes, [
         'connect', 'disconnect', 'isConnected', 'whenButtonPressed', 'isButtonPressed',
-        'displayText', 'displayMatrix', 'displayClear', 'getBearing', 'calibrateCompass', 'lastResponse'
+        'displayText', 'displayMatrix', 'displayClear', 'getBearing', 'isCompassCalibrated', 'calibrateCompass',
+        'lastResponse'
     ]);
 });
 
@@ -213,6 +214,43 @@ tap.test('getBearing shares a request and reuses a fresh value', async t => {
     await wait(150);
     t.equal(await extension.getBearing(), 90);
     t.equal(helper.requests.length, 2);
+});
+
+tap.test('isCompassCalibrated tells an uncalibrated V1 by an empty bearing', async t => {
+    let bearing = '';
+    const {extension} = createExtension(t, deviceHandler({model: MODEL_V1, a: '', b: '', connected: true}, {
+        'read magnetometerBearing': () => ({result: true, message: bearing})
+    }));
+    t.equal(await extension.isCompassCalibrated(), false, 'false while not connected');
+    await extension.connect({NAME: 'pogot'});
+    t.equal(await extension.isCompassCalibrated(), false);
+    t.match(extension.lastResponse(), /校正されていません/);
+    bearing = '0e01';
+    t.equal(await extension.isCompassCalibrated(), true);
+});
+
+tap.test('isCompassCalibrated takes ten reads of 0 on a V2 as uncalibrated', async t => {
+    const values = [];
+    let reads = 0;
+    const {extension, helper} = createExtension(t, deviceHandler({model: MODEL_V2, a: '', b: '', connected: true}, {
+        'read magnetometerBearing': () => {
+            reads++;
+            return {result: true, message: values.length ? values.shift() : '0000'};
+        }
+    }));
+    await extension.connect({NAME: 'pogot'});
+    extension._stopPolling();
+    helper.requests.length = 0;
+
+    t.equal(await extension.isCompassCalibrated(), false);
+    t.equal(reads, 10);
+    t.match(extension.lastResponse(), /校正されていません/);
+
+    // north jitters around 0, so a value other than 0 soon appears
+    reads = 0;
+    values.push('0000', '0000', '6701');
+    t.equal(await extension.isCompassCalibrated(), true);
+    t.equal(reads, 3);
 });
 
 tap.test('missing services are explained in Japanese', async t => {
