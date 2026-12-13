@@ -126,8 +126,8 @@ export default [
     {
         name: (
             <FormattedMessage
-                defaultMessage="jtV2micro:bit"
-                description="Name for the 'jtV2micro:bit' extension"
+                defaultMessage="micro:bit (GATT)"
+                description="Name for the 'micro:bit (GATT)' extension"
                 id="gui.extension.jtv2microbit.name"
             />
         ),
@@ -137,8 +137,8 @@ export default [
         insetIconURL: microbitInsetIconURL,
         description: (
             <FormattedMessage
-                defaultMessage="micro:bit V1/V2 over Bluetooth through jtS3H"
-                description="Description for the 'jtV2micro:bit' extension"
+                defaultMessage="micro:bit V1/V2 with the Bluetooth services of your MakeCode program, through jtS3H"
+                description="Description for the 'micro:bit (GATT)' extension"
                 id="gui.extension.jtv2microbit.description"
             />
         ),

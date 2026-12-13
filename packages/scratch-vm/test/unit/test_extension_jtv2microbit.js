@@ -33,12 +33,13 @@ const deviceHandler = (state, overrides = {}) => message => {
     return {result: false, message: `unexpected ${message}`};
 };
 
-const createExtension = (t, handler) => {
+const createExtension = (t, handler, targets = []) => {
     const helper = createHelper(handler);
     const hats = [];
     const runtime = {
         ioDevices: {helper},
-        startHats: (opcode, fields) => hats.push([opcode, fields.BUTTON])
+        targets,
+        startHats: (opcode, fields) => hats.push(fields ? [opcode, fields.BUTTON] : [opcode])
     };
     const extension = new Extension(runtime);
     t.teardown(() => extension._resetDevice());
@@ -63,10 +64,16 @@ tap.test('getInfo lists the micro:bit blocks', async t => {
         .filter(block => typeof block === 'object')
         .map(block => block.opcode);
     t.same(opcodes, [
-        'connect', 'disconnect', 'isConnected', 'whenButtonPressed', 'isButtonPressed',
-        'displayText', 'displayMatrix', 'displayClear', 'getBearing', 'isCompassCalibrated', 'calibrateCompass',
-        'lastResponse'
+        'connect', 'disconnect', 'isConnected', 'getVersion',
+        'displayText', 'displayNumber', 'displayIcon', 'displayArrow', 'displayMatrix', 'displayClear',
+        'setScrollInterval', 'plot', 'unplot', 'toggle', 'isLit', 'plotBarGraph',
+        'whenButtonPressed', 'isButtonPressed', 'whenGesture', 'isGesture', 'getAcceleration', 'getRotation',
+        'getTemperature', 'getBearing', 'getMagneticForce', 'isCompassCalibrated', 'calibrateCompass',
+        'digitalWrite', 'digitalRead', 'analogWrite', 'analogRead', 'analogSetPeriod', 'servoWrite',
+        'whenEventReceived', 'getEventValue', 'sendEvent', 'lastResponse'
     ]);
+    t.equal(extension.getInfo().id, 'jtv2microbit', 'saved projects keep finding the extension');
+    t.equal(extension.getInfo().name, 'micro:bit (GATT)');
 });
 
 tap.test('connect expands the short name, detects V2 and polls the buttons', async t => {
@@ -308,4 +315,218 @@ tap.test('disconnect resets the device and a failed helper is reported', async t
     await extension.connect({NAME: 'pogot'});
     t.notMatch(extension.lastResponse(), /に接続しました/);
     t.equal(extension.isConnected(), false);
+});
+
+// Connect to a V2 with the given read results and stop the polling, so that only block requests are recorded.
+const connected = async (t, reads = {}, targets = []) => {
+    const overrides = {};
+    for (const [characteristic, value] of Object.entries(reads)) {
+        overrides[`read ${characteristic}`] = () => (
+            typeof value === 'function' ? value() : {result: true, message: value}
+        );
+    }
+    const context = createExtension(t, deviceHandler({model: MODEL_V2, a: '', b: '', connected: true}, overrides),
+        targets);
+    await context.extension.connect({NAME: 'pogot'});
+    context.extension._stopPolling();
+    context.helper.requests.length = 0;
+    return context;
+};
+const sent = helper => helper.requests.map(request => request.message);
+
+tap.test('A+B starts its hat when both buttons are down', async t => {
+    const state = {model: MODEL_V2, a: '', b: '', connected: true};
+    const {extension, hats} = createExtension(t, deviceHandler(state));
+    await extension.connect({NAME: 'pogot'});
+    state.a = '01';
+    await wait(150);
+    t.equal(extension.isButtonPressed({BUTTON: 'AB'}), false);
+    state.b = '01';
+    await wait(150);
+    t.equal(extension.isButtonPressed({BUTTON: 'AB'}), true);
+    t.same(hats, [
+        ['jtv2microbit_whenButtonPressed', 'A'],
+        ['jtv2microbit_whenButtonPressed', 'any'],
+        ['jtv2microbit_whenButtonPressed', 'B'],
+        ['jtv2microbit_whenButtonPressed', 'AB'],
+        ['jtv2microbit_whenButtonPressed', 'any']
+    ]);
+});
+
+tap.test('number, icon, arrow and scroll interval blocks write the LED service', async t => {
+    const {extension, helper} = await connected(t);
+    await extension.displayNumber({NUM: '3.5'});
+    await extension.displayIcon({ICON: 'heart'});
+    await extension.displayIcon({ICON: 'unknown'});
+    await extension.displayArrow({ARROW: 'E'});
+    await extension.setScrollInterval({MS: 300});
+    await extension.setScrollInterval({MS: -5});
+    t.same(sent(helper), [
+        'write ledText 332e35',
+        'write ledMatrixState 0a1f1f0e04',
+        'write ledMatrixState 0000000000',
+        'write ledMatrixState 04021f0204',
+        'write scrollingDelay 2c01',
+        'write scrollingDelay 0000'
+    ]);
+    t.equal(Extension.ICONS.length, 40);
+    t.ok(Extension.ICONS.concat(Extension.ARROWS).every(icon => /^[01 ]{29}$/.test(icon.matrix)));
+});
+
+tap.test('plot, unplot, toggle and isLit change one LED of the current matrix', async t => {
+    let matrix = '1000000000';
+    const {extension, helper} = await connected(t, {ledMatrixState: () => ({result: true, message: matrix})});
+    await extension.plot({X: 4, Y: 1});
+    await extension.unplot({X: 0, Y: 0});
+    await extension.toggle({X: 2, Y: 4});
+    await extension.plot({X: 5, Y: 0});
+    t.same(sent(helper), [
+        'read ledMatrixState', 'write ledMatrixState 1001000000',
+        'read ledMatrixState', 'write ledMatrixState 0000000000',
+        'read ledMatrixState', 'write ledMatrixState 1000000004'
+    ], 'a position outside the matrix sends nothing');
+    matrix = '0001000000';
+    t.equal(await extension.isLit({X: 4, Y: 1}), true);
+    t.equal(await extension.isLit({X: 3, Y: 1}), false);
+    t.equal(extension.isLit({X: -1, Y: 1}), false);
+});
+
+tap.test('the bar graph fills from the bottom row, center first', async t => {
+    t.equal(Extension.barGraphMatrix(0, 10), '0'.repeat(25));
+    t.equal(Extension.barGraphMatrix(1, 15), `${'0'.repeat(20)}00100`);
+    t.equal(Extension.barGraphMatrix(3, 15), `${'0'.repeat(20)}11111`);
+    t.equal(Extension.barGraphMatrix(-4, 15), `${'0'.repeat(15)}0010011111`);
+    t.equal(Extension.barGraphMatrix(99, 15), '1'.repeat(25));
+    const {extension, helper} = await connected(t);
+    await extension.plotBarGraph({VALUE: 1023, HIGH: 1023});
+    t.same(sent(helper), ['write ledMatrixState 1f1f1f1f1f']);
+});
+
+// accelerometerData hex for x, y, z in mg (little-endian sint16)
+const accelHex = (x, y, z) => [x, y, z].map(value => ((value + 0x10000) & 0xffff).toString(16).padStart(4, '0'))
+    .map(hex => hex.slice(2) + hex.slice(0, 2))
+    .join('');
+
+tap.test('acceleration, strength and rotation decode the accelerometer data', async t => {
+    const {extension, helper} = await connected(t, {accelerometerData: accelHex(-500, 300, -1000)});
+    t.equal(await extension.getAcceleration({AXIS: 'x'}), -500);
+    t.equal(await extension.getAcceleration({AXIS: 'y'}), 300);
+    t.equal(await extension.getAcceleration({AXIS: 'strength'}), 1158);
+    t.equal(await extension.getRotation({ROTATION: 'pitch'}), 17);
+    t.equal(await extension.getRotation({ROTATION: 'roll'}), -27);
+    t.equal(sent(helper).length, 1, 'one read serves a frame');
+});
+
+tap.test('gestures follow the micro:bit postures, free fall and shake', async t => {
+    t.equal(Extension.postureOf({x: -900, y: 0, z: 0}), 'tiltLeft');
+    t.equal(Extension.postureOf({x: 900, y: 0, z: 0}), 'tiltRight');
+    t.equal(Extension.postureOf({x: 0, y: -900, z: 0}), 'logoUp');
+    t.equal(Extension.postureOf({x: 0, y: 900, z: 0}), 'logoDown');
+    t.equal(Extension.postureOf({x: 0, y: 0, z: -1000}), 'screenUp');
+    t.equal(Extension.postureOf({x: 0, y: 0, z: 1000}), 'screenDown');
+    t.equal(Extension.postureOf({x: 500, y: 500, z: -500}), null);
+
+    let accel = accelHex(0, 0, -1024);
+    const {extension} = await connected(t, {accelerometerData: () => ({result: true, message: accel})});
+    t.equal(extension.whenGesture({GESTURE: 'screenUp'}), false, 'the hat answers at once before the first sample');
+    t.equal(await extension.isGesture({GESTURE: 'screenUp'}), true);
+    t.equal(extension.whenGesture({GESTURE: 'screenUp'}), true);
+
+    accel = accelHex(10, 20, 30);
+    await wait(40);
+    t.equal(await extension.isGesture({GESTURE: 'freeFall'}), true);
+
+    for (const x of [800, -800, 800, -800, 800]) {
+        accel = accelHex(x, 0, -1024);
+        await wait(40);
+        await extension.isGesture({GESTURE: 'shake'});
+    }
+    t.equal(await extension.isGesture({GESTURE: 'shake'}), true, 'four sign changes beyond 400 mg are a shake');
+});
+
+tap.test('temperature is signed and the magnetic force is reported in µT', async t => {
+    const {extension} = await connected(t, {
+        temperature: 'fb',
+        magnetometerData: '072dda3a9355'
+    });
+    t.equal(await extension.getTemperature(), -5);
+    t.equal(await extension.getMagneticForce({AXIS: 'x'}), 11.5);
+    t.equal(await extension.getMagneticForce({AXIS: 'z'}), 21.9);
+    t.equal(await extension.getMagneticForce({AXIS: 'strength'}), 29);
+});
+
+tap.test('pin blocks configure the IO Pin service and write only changed masks', async t => {
+    const {extension, helper} = await connected(t, {
+        pinAdConfiguration: '000000',
+        pinIoConfiguration: '000000',
+        pinData: '0001018002ff'
+    });
+    await extension.digitalWrite({PIN: '0', VALUE: '1'});
+    await extension.digitalWrite({PIN: 'P0', VALUE: 0});
+    t.same(sent(helper), [
+        'read pinAdConfiguration', 'read pinIoConfiguration',
+        'write pinData 0001',
+        'write pinData 0000'
+    ], 'an output pin keeps the masks read at first');
+
+    helper.requests.length = 0;
+    t.equal(await extension.digitalRead({PIN: '1'}), 1);
+    t.equal(await extension.analogRead({PIN: '2'}), 1023);
+    t.same(sent(helper), [
+        'write pinIoConfiguration 020000', 'read pinData',
+        'write pinAdConfiguration 040000', 'write pinIoConfiguration 060000', 'read pinData'
+    ]);
+
+    helper.requests.length = 0;
+    await extension.analogWrite({PIN: '1', VALUE: 512});
+    await extension.analogSetPeriod({PIN: '1', PERIOD: 1000});
+    await extension.analogSetPeriod({PIN: '8', PERIOD: 1000});
+    await extension.servoWrite({PIN: '8', ANGLE: 90});
+    t.same(sent(helper), [
+        'write pinIoConfiguration 040000', 'write pwmControl 010002204e0000',
+        'write pwmControl 010002e8030000',
+        'write pwmControl 084d00204e0000'
+    ], 'a period applies to an analog output in progress; a servo pulse is 1500 µs at 90 degrees');
+
+    helper.requests.length = 0;
+    await extension.digitalWrite({PIN: '5', VALUE: 1});
+    t.equal(helper.requests.length, 0);
+    t.match(extension.lastResponse(), /端子/);
+});
+
+tap.test('event hats ask for their events and start for the queued ones', async t => {
+    const hatBlock = id => ({
+        hat: {opcode: 'jtv2microbit_whenEventReceived', inputs: {ID: {shadow: `shadow${id}`}}},
+        [`shadow${id}`]: {opcode: 'math_number', fields: {NUM: {value: String(id)}}}
+    });
+    const blocks = Object.assign({}, hatBlock(9000));
+    const targets = [{isOriginal: true, blocks: {_blocks: blocks}}];
+    let events = '';
+    const {extension, helper, hats} = await connected(t, {}, targets);
+    helper.requests.length = 0;
+    // jtS3H hands over the queued events once.
+    const overrides = {'notified microbitEvent': () => {
+        const queued = events;
+        events = '';
+        return {result: true, message: queued};
+    }};
+    const handler = deviceHandler({model: MODEL_V2, a: '', b: '', connected: true}, overrides);
+    extension._client.request = message => {
+        helper.requests.push({message});
+        return Promise.resolve(handler(message));
+    };
+    extension._startPolling(extension._connectionGeneration);
+    await wait(100);
+    t.ok(sent(helper).includes('write clientRequirements 28230000'), 'the hat ID 9000 is requested');
+
+    events = '2823050029230700';
+    await wait(100);
+    t.same(hats, [['jtv2microbit_whenEventReceived']]);
+    t.equal(extension.whenEventReceived({ID: 9000}), true);
+    t.equal(extension.getEventValue(), 5);
+    t.equal(extension.whenEventReceived({ID: 9002}), false);
+
+    helper.requests.length = 0;
+    await extension.sendEvent({ID: 9001, VALUE: 300});
+    t.same(sent(helper), ['write clientEvent 29232c01']);
 });
