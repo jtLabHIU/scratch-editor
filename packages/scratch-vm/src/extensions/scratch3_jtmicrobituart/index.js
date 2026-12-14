@@ -11,6 +11,8 @@
  * which runs MakeCode functions for the commands that jtS3H sends over the Bluetooth UART
  * service and reports buttons, gestures and touches as events. A command block returns
  * when the micro:bit has finished it, such as a scrolled text or a tone.
+ * The micro:bit V1 has too little memory left with Bluetooth for the events and the music,
+ * so its program (main-v1.ts) has neither; the extension polls its state for the hats instead.
  */
 
 const ArgumentType = require('../../extension-support/argument-type');
@@ -44,6 +46,8 @@ const GESTURES = [
 ];
 /** gestures that the program reports only when asked, since they widen the accelerometer range */
 const HIGH_G_GESTURES = ['3g', '6g', '8g'];
+/** gestures in the state of the V1 program ("st"), in the order of its indices */
+const POLLED_GESTURES = GESTURES.map(item => item.value).filter(value => !HIGH_G_GESTURES.includes(value));
 
 const MELODIES = ['ダダダダーン', 'エンターテイナー', 'プレリュード', '喜びの歌', 'ニャン', '着信音', 'ファンク',
     'ブルース', 'ハッピーバースデー', '結婚行進曲', '葬送行進曲', 'オチ', '悪役', '追跡', 'バディン',
@@ -157,6 +161,10 @@ class Scratch3jtmicrobituart {
         this._cache = {};
         /** events that the program has been asked to report: touch pins, the logo and high-g gestures */
         this._watched = new Set();
+        /** V1: the state command for the hats in the project, or null without such hats */
+        this._stateLine = null;
+        /** V1: the last state of the buttons, the gesture and the touch pins, or null */
+        this._state = null;
     }
 
     /**
@@ -438,7 +446,7 @@ class Scratch3jtmicrobituart {
         const poll = () => {
             this._pollTimer = null;
             if (!this._connected || generation !== this._client.connectionGeneration) return;
-            const requests = [this._request('uartevents')];
+            const requests = [this._version === 'V1' ? this._pollState() : this._request('uartevents')];
             if (Date.now() - lastStatus >= STATUS_INTERVAL) {
                 lastStatus = Date.now();
                 requests.push(this._request('status'));
@@ -446,7 +454,7 @@ class Scratch3jtmicrobituart {
             }
             Promise.all(requests).then(([events, status]) => {
                 if (!this._connected || generation !== this._client.connectionGeneration) return;
-                if (events.result) this._startEventHats(events.message);
+                if (events && events.result) this._startEventHats(events.message);
                 if (status && status.result && !isLinkUp(status.message)) {
                     this._resetDevice();
                     this._lastMessage = 'micro:bitとの接続が切れました。';
@@ -482,7 +490,20 @@ class Scratch3jtmicrobituart {
     }
 
     // Ask the program to report the events of touch, logo and high-g hats once per connection.
+    // The V1 program has no events; choose what to poll for the hats instead.
     _watchEvents () {
+        if (this._version === 'V1') {
+            const hats = this._hatFields('whenButtonPressed', 'BUTTON').size +
+                this._hatFields('whenGesture', 'GESTURE').size;
+            const pins = [...this._hatFields('whenPinTouched', 'PIN')].filter(pin => TOUCH_PINS.includes(Number(pin)))
+                .sort();
+            const line = hats || pins.length ? ['st', ...pins].join(' ') : null;
+            if (line !== this._stateLine) {
+                this._stateLine = line;
+                this._state = null;
+            }
+            return Promise.resolve(null);
+        }
         const lines = [];
         for (const pin of this._hatFields('whenPinTouched', 'PIN')) lines.push(`tw ${pin}`);
         for (const gesture of this._hatFields('whenGesture', 'GESTURE')) {
@@ -494,6 +515,43 @@ class Scratch3jtmicrobituart {
             if (response.result) this._watched.add(line);
             else this._fail(response);
         }))).then(() => null);
+    }
+
+    /**
+     * V1: ask the program for its state and turn the changes since the last state into events
+     * like those of the V2 program
+     * @returns {Promise<?{result: boolean, message: string}>} the events as a JSON array
+     */
+    _pollState () {
+        const line = this._stateLine;
+        if (!line) return Promise.resolve(null);
+        return this._request(`uartread ${line}`).then(response => {
+            if (!response.result || line !== this._stateLine) return null;
+            const [buttons = '', gesture = '', touches = ''] = response.message.split(' ');
+            const state = {
+                a: buttons[0] === '1',
+                b: buttons[1] === '1',
+                gesture: POLLED_GESTURES[Number(gesture)] || null,
+                touches: line.split(' ').slice(1)
+                    .map((pin, index) => (touches[index] === '1' ? pin : null))
+                    .filter(pin => pin !== null)
+            };
+            const last = this._state;
+            this._state = state;
+            if (!last) return null;
+            const events = [];
+            if (state.a && state.b) {
+                if (!(last.a && last.b)) events.push('b AB');
+            } else {
+                if (state.a && !last.a) events.push('b A');
+                if (state.b && !last.b) events.push('b B');
+            }
+            if (state.gesture && state.gesture !== last.gesture) events.push(`g ${state.gesture}`);
+            for (const pin of state.touches) {
+                if (!last.touches.includes(pin)) events.push(`t ${pin}`);
+            }
+            return {result: true, message: JSON.stringify(events)};
+        });
     }
 
     // Start the hats for the events in a JSON array from jtS3H.
@@ -696,32 +754,39 @@ class Scratch3jtmicrobituart {
     }
 
     playTone (args) {
+        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
         const frequency = noteToFrequency(Cast.toNumber(args.NOTE));
         const duration = Math.max(0, Math.round(Cast.toNumber(args.MS)));
         return this._command(`pt ${frequency} ${duration}`);
     }
 
     ringTone (args) {
+        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
         return this._command(`rt ${noteToFrequency(Cast.toNumber(args.NOTE))}`);
     }
 
     rest (args) {
+        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
         return this._command(`rs ${Math.max(0, Math.round(Cast.toNumber(args.MS)))}`);
     }
 
     stopAllSounds () {
+        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
         return this._command('ms');
     }
 
     setVolume (args) {
+        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
         return this._command(`vo ${Math.min(Math.max(Math.round(Cast.toNumber(args.VOLUME)), 0), 255)}`);
     }
 
     setTempo (args) {
+        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
         return this._command(`tp ${Math.max(1, Math.round(Cast.toNumber(args.BPM)))}`);
     }
 
     startMelody (args) {
+        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
         const index = Math.round(Cast.toNumber(args.MELODY));
         return this._command(`ml ${index >= 0 && index < MELODIES.length ? index : 0}`);
     }

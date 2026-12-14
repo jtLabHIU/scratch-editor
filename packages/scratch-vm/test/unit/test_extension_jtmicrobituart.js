@@ -171,6 +171,10 @@ tap.test('V2 blocks are refused on a V1', async t => {
     t.equal(extension.isLogoTouched(), false);
     await extension.playSound({SOUND: '1'});
     t.match(extension.lastResponse(), /V2/);
+    await extension.playTone({NOTE: 60, MS: 100});
+    t.match(extension.lastResponse(), /V2/);
+    await extension.startMelody({MELODY: 1});
+    t.match(extension.lastResponse(), /V2/);
     t.equal(helper.requests.length, 0);
 });
 
@@ -186,6 +190,46 @@ tap.test('touch, logo and high-g hats ask the program for their events once', as
     await extension._watchEvents();
     await extension._watchEvents();
     t.same(sent(helper), ['uart tw 2', 'uart gw 6g', 'uart lw']);
+});
+
+tap.test('a V1 polls its state for the hats and starts them on changes', async t => {
+    const block = (opcode, fields) => ({opcode: `jtmicrobituart_${opcode}`, fields});
+    const blocks = {
+        a: block('whenPinTouched', {PIN: {value: '2'}}),
+        b: block('whenPinTouched', {PIN: {value: '0'}}),
+        c: block('whenGesture', {GESTURE: {value: 'shake'}})
+    };
+    const {extension, helper, hats, state} = await connected(t, {model: MODEL_V1},
+        [{isOriginal: true, blocks: {_blocks: blocks}}]);
+    await extension._watchEvents();
+    t.same(sent(helper), [], 'no gw or tw for a V1');
+    const poll = async reply => {
+        state.replies['st 0 2'] = reply;
+        const events = await extension._pollState();
+        if (events) extension._startEventHats(events.message);
+    };
+    await poll('00 -1 00');
+    t.same(hats, [], 'the first state is the base');
+    await poll('10 0 01');
+    await poll('10 0 01');
+    await poll('11 3 11');
+    await poll('01 -1 10');
+    await poll('01 0 10');
+    const started = hats.map(([opcode, fields]) => `${opcode.replace('jtmicrobituart_', '')} ${
+        Object.values(fields || {}).join(',')}`);
+    t.same(started, [
+        'whenButtonPressed A', 'whenButtonPressed any', 'whenGesture shake', 'whenPinTouched 2',
+        'whenButtonPressed AB', 'whenButtonPressed any', 'whenGesture screenUp', 'whenPinTouched 0',
+        'whenGesture shake'
+    ]);
+    t.same(sent(helper).filter(line => line.startsWith('uartread')), Array(6).fill('uartread st 0 2'));
+});
+
+tap.test('a V1 does not poll its state without hats', async t => {
+    const {extension, helper} = await connected(t, {model: MODEL_V1});
+    await extension._watchEvents();
+    t.equal(await extension._pollState(), null);
+    t.same(sent(helper), []);
 });
 
 tap.test('noteToFrequency and printable', async t => {

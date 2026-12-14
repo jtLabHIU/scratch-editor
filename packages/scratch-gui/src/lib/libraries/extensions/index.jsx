@@ -20,6 +20,8 @@ import makeymakeyIconURL from './makeymakey/makeymakey.png';
 import makeymakeyInsetIconURL from './makeymakey/makeymakey-small.svg';
 
 import microbitIconURL from './microbit/microbit.png';
+// The same image under another name: the library tells items with a translated name apart by their icon URLs.
+import microbitUartIconURL from './microbit/microbit-uart.png';
 import microbitInsetIconURL from './microbit/microbit-small.svg';
 import microbitConnectionIconURL from './microbit/microbit-illustration.svg';
 import microbitConnectionSmallIconURL from './microbit/microbit-small.svg';
@@ -155,7 +157,7 @@ export default [
         ),
         extensionId: 'jtmicrobituart',
         collaborator: 'jtLab, Hokkaido Information University',
-        iconURL: microbitIconURL,
+        iconURL: microbitUartIconURL,
         insetIconURL: microbitInsetIconURL,
         description: (
             <FormattedMessage
