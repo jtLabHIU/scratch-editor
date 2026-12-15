@@ -178,6 +178,12 @@ tap.test('V2 blocks are refused on a V1', async t => {
     t.equal(helper.requests.length, 0);
 });
 
+tap.test('a V1 shows a text of up to 20 characters', async t => {
+    const {extension, helper} = await connected(t, {model: MODEL_V1});
+    await extension.displayText({TEXT: 'x'.repeat(30)});
+    t.same(sent(helper), [`uart t ${'x'.repeat(20)}`]);
+});
+
 tap.test('touch, logo and high-g hats ask the program for their events once', async t => {
     const block = (opcode, fields) => ({opcode: `jtmicrobituart_${opcode}`, fields});
     const blocks = {

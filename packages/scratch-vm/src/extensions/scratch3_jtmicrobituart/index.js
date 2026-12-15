@@ -12,7 +12,8 @@
  * service and reports buttons, gestures and touches as events. A command block returns
  * when the micro:bit has finished it, such as a scrolled text or a tone.
  * The micro:bit V1 has too little memory left with Bluetooth for the events and the music,
- * so its program (main-v1.ts) has neither; the extension polls its state for the hats instead.
+ * so its program (main-v1.ts) has neither; the extension polls its state for the hats instead,
+ * and shows a text of up to 20 characters instead of 50.
  */
 
 const ArgumentType = require('../../extension-support/argument-type');
@@ -28,8 +29,10 @@ const EXTENSION_ID = 'jtmicrobituart';
 const PROGRAM_NAME = 'jtScratch-uart';
 /** how long to wait for a command that may take long, such as a text, a melody or the calibration (ms) */
 const LONG_TIMEOUT = 190000;
-/** a line of the program holds up to 60 bytes, including the ID and the command */
+/** a line of the program holds up to 61 bytes, including the ID, the command and the newline */
 const MAX_TEXT_LENGTH = 50;
+/** a V1 runs out of memory (020) on a text of 39 characters once the state is polled, so it shows less */
+const MAX_TEXT_LENGTH_V1 = 20;
 
 const GESTURES = [
     {value: 'shake', text: 'ゆさぶられた'},
@@ -82,11 +85,12 @@ const MESSAGES = {
 /**
  * keep printable ASCII of a text, replacing the other characters with '?'
  * @param {string} text
+ * @param {number} [maxLength] how many characters to keep
  * @returns {string}
  */
-const printable = function (text) {
+const printable = function (text, maxLength = MAX_TEXT_LENGTH) {
     let result = '';
-    for (const character of text.slice(0, MAX_TEXT_LENGTH)) {
+    for (const character of text.slice(0, maxLength)) {
         const code = character.charCodeAt(0);
         result += (code >= 0x20 && code <= 0x7e) ? character : '?';
     }
@@ -619,7 +623,8 @@ class Scratch3jtmicrobituart {
     }
 
     displayText (args) {
-        const text = printable(Cast.toString(args.TEXT));
+        const text = printable(Cast.toString(args.TEXT),
+            this._version === 'V1' ? MAX_TEXT_LENGTH_V1 : MAX_TEXT_LENGTH);
         if (!text.trim()) return this.displayClear();
         return this._command(`t ${text}`);
     }
