@@ -43,9 +43,9 @@ const GESTURES = [
     {value: 'tiltLeft', text: '左に傾けた'},
     {value: 'tiltRight', text: '右に傾けた'},
     {value: 'freeFall', text: '落とした'},
-    {value: '3g', text: '3G'},
-    {value: '6g', text: '6G'},
-    {value: '8g', text: '8G'}
+    {value: '3g', text: '3Gの力がかかった'},
+    {value: '6g', text: '6Gの力がかかった'},
+    {value: '8g', text: '8Gの力がかかった'}
 ];
 /** gestures that the program reports only when asked, since they widen the accelerometer range */
 const HIGH_G_GESTURES = ['3g', '6g', '8g'];
@@ -64,7 +64,7 @@ const menuItem = (text, value) => ({text, value});
 const BUTTON_ITEMS = [menuItem('A', 'A'), menuItem('B', 'B'), menuItem('A+B', 'AB'), menuItem('どれか', 'any')];
 const AXIS_ITEMS = [menuItem('x', 'x'), menuItem('y', 'y'), menuItem('z', 'z'), menuItem('大きさ', 's')];
 const ROTATION_ITEMS = [menuItem('ピッチ（前後）', 'pitch'), menuItem('ロール（左右）', 'roll')];
-const RANGE_ITEMS = ['1', '2', '4', '8'].map(g => menuItem(`${g}g`, g));
+const RANGE_ITEMS = ['1', '2', '4', '8'].map(g => menuItem(`${g}G`, g));
 const ON_OFF_ITEMS = [menuItem('オン', 'on'), menuItem('オフ', 'off')];
 const DIGITAL_VALUE_ITEMS = [menuItem('0', '0'), menuItem('1', '1')];
 const PULL_ITEMS = [menuItem('プルアップ', '1'), menuItem('プルダウン', '2'), menuItem('なし', '0')];
