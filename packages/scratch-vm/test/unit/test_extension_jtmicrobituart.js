@@ -169,6 +169,12 @@ tap.test('V2 blocks are refused on a V1', async t => {
     const {extension, helper} = await connected(t, {model: MODEL_V1});
     t.equal(extension.getSoundLevel(), '');
     t.equal(extension.isLogoTouched(), false);
+    t.equal(extension.isPinTouched({PIN: '0'}), false);
+    t.equal(extension.getLightLevel(), '');
+    t.equal(extension.getBearing(), '');
+    t.equal(extension.getMagneticForce({AXIS: 's'}), '');
+    await extension.calibrateCompass();
+    t.match(extension.lastResponse(), /V2/);
     await extension.playSound({SOUND: '1'});
     t.match(extension.lastResponse(), /V2/);
     await extension.playTone({NOTE: 60, MS: 100});
@@ -202,37 +208,85 @@ tap.test('a V1 polls its state for the hats and starts them on changes', async t
     const block = (opcode, fields) => ({opcode: `jtmicrobituart_${opcode}`, fields});
     const blocks = {
         a: block('whenPinTouched', {PIN: {value: '2'}}),
-        b: block('whenPinTouched', {PIN: {value: '0'}}),
-        c: block('whenGesture', {GESTURE: {value: 'shake'}})
+        b: block('whenGesture', {GESTURE: {value: 'shake'}})
     };
     const {extension, helper, hats, state} = await connected(t, {model: MODEL_V1},
         [{isOriginal: true, blocks: {_blocks: blocks}}]);
     await extension._watchEvents();
     t.same(sent(helper), [], 'no gw or tw for a V1');
     const poll = async reply => {
-        state.replies['st 0 2'] = reply;
+        state.replies.st = reply;
         const events = await extension._pollState();
         if (events) extension._startEventHats(events.message);
     };
-    await poll('00 -1 00');
+    await poll('00 -1 ');
     t.same(hats, [], 'the first state is the base');
-    await poll('10 0 01');
-    await poll('10 0 01');
-    await poll('11 3 11');
-    await poll('01 -1 10');
-    await poll('01 0 10');
+    await poll('10 0 ');
+    await poll('10 0 ');
+    await poll('11 3 ');
+    await poll('01 -1 ');
+    await poll('01 0 ');
     const started = hats.map(([opcode, fields]) => `${opcode.replace('jtmicrobituart_', '')} ${
         Object.values(fields || {}).join(',')}`);
     t.same(started, [
-        'whenButtonPressed A', 'whenButtonPressed any', 'whenGesture shake', 'whenPinTouched 2',
-        'whenButtonPressed AB', 'whenButtonPressed any', 'whenGesture screenUp', 'whenPinTouched 0',
+        'whenButtonPressed A', 'whenButtonPressed any', 'whenGesture shake',
+        'whenButtonPressed AB', 'whenButtonPressed any', 'whenGesture screenUp',
         'whenGesture shake'
     ]);
-    t.same(sent(helper).filter(line => line.startsWith('uartread')), Array(6).fill('uartread st 0 2'));
+    t.same(sent(helper).filter(line => line.startsWith('uartread')), Array(6).fill('uartread st'));
 });
 
-tap.test('a V1 does not poll its state without hats', async t => {
+// Answer the commands of the program after a while and record how many are in flight.
+const slowReplies = helper => {
+    const record = {most: 0, pauses: []};
+    const request = helper.request;
+    let inFlight = 0;
+    let lastReply = null;
+    helper.request = (message, ...rest) => {
+        if (!message.startsWith('uart')) return request(message, ...rest);
+        record.most = Math.max(record.most, ++inFlight);
+        if (lastReply !== null) record.pauses.push(Date.now() - lastReply);
+        return wait(20).then(() => request(message, ...rest))
+            .then(response => {
+                inFlight--;
+                lastReply = Date.now();
+                return response;
+            });
+    };
+    return record;
+};
+
+tap.test('a V1 gets one command at a time with a pause, a V2 gets them at once', async t => {
+    const run = async model => {
+        const {extension, helper} = await connected(t, {model, replies: {'ro p': '12', 'tm': '23'}});
+        const record = slowReplies(helper);
+        const values = await Promise.all([
+            extension.getRotation({ROTATION: 'pitch'}), extension.getTemperature(), extension.plot({X: 1, Y: 2})
+        ]);
+        t.same(values.slice(0, 2), [12, 23]);
+        t.equal(sent(helper).length, 3);
+        return record;
+    };
+    const v1 = await run(MODEL_V1);
+    t.equal(v1.most, 1);
+    t.ok(v1.pauses.length === 2 && v1.pauses.every(pause => pause >= 25), `pauses: ${v1.pauses}`);
+    t.equal((await run(MODEL_V2)).most, 3);
+});
+
+tap.test('commands waiting for a V1 are dropped on a disconnect', async t => {
     const {extension, helper} = await connected(t, {model: MODEL_V1});
+    await extension._queue.tail; // the pause after the "hi" of the connection
+    slowReplies(helper);
+    const values = Promise.all([extension.getTemperature(), extension.getRotation({ROTATION: 'pitch'})]);
+    await wait(5);
+    extension._resetDevice();
+    await values;
+    t.same(sent(helper), ['uartread tm']);
+});
+
+tap.test('a V1 does not poll its state without button and gesture hats', async t => {
+    const blocks = {a: {opcode: 'jtmicrobituart_whenPinTouched', fields: {PIN: {value: '2'}}}};
+    const {extension, helper} = await connected(t, {model: MODEL_V1}, [{isOriginal: true, blocks: {_blocks: blocks}}]);
     await extension._watchEvents();
     t.equal(await extension._pollState(), null);
     t.same(sent(helper), []);

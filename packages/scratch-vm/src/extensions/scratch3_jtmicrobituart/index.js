@@ -13,7 +13,9 @@
  * when the micro:bit has finished it, such as a scrolled text or a tone.
  * The micro:bit V1 has too little memory left with Bluetooth for the events and the music,
  * so its program (main-v1.ts) has neither; the extension polls its state for the hats instead,
- * and shows a text of up to 20 characters instead of 50.
+ * shows a text of up to 20 characters instead of 50, and sends one command at a time with a pause.
+ * It also refuses the light sensor and the compass on a V1, which stop it with error 020, and the pin
+ * touches, which hang it after some hundred commands.
  */
 
 const ArgumentType = require('../../extension-support/argument-type');
@@ -33,6 +35,11 @@ const LONG_TIMEOUT = 190000;
 const MAX_TEXT_LENGTH = 50;
 /** a V1 runs out of memory (020) on a text of 39 characters once the state is polled, so it shows less */
 const MAX_TEXT_LENGTH_V1 = 20;
+/**
+ * a V1 hangs now and then when a command arrives right after the reply to the last one (after 36
+ * commands with no pause and 240 with 5 ms, but not in 327 with 15 ms), so it gets a pause (ms)
+ */
+const COMMAND_PAUSE_V1 = 30;
 
 const GESTURES = [
     {value: 'shake', text: 'ゆさぶられた'},
@@ -169,6 +176,8 @@ class Scratch3jtmicrobituart {
         this._stateLine = null;
         /** V1: the last state of the buttons, the gesture and the touch pins, or null */
         this._state = null;
+        /** V1: the end of the commands sent so far; replaced here so that waiting ones are dropped */
+        this._queue = {tail: Promise.resolve()};
     }
 
     /**
@@ -313,6 +322,24 @@ class Scratch3jtmicrobituart {
             });
     }
 
+    /**
+     * send a command to the program; unless the micro:bit is known to be a V2, wait until the
+     * commands before it are answered and for a pause
+     * @param {string} request 'uart ...' or 'uartread ...'
+     * @param {?number} timeout
+     * @returns {Promise<{result: boolean, message: string}>}
+     */
+    _uartRequest (request, timeout = null) {
+        if (this._version === 'V2') return this._request(request, timeout);
+        const queue = this._queue;
+        const reply = queue.tail.then(() => {
+            if (queue !== this._queue) return {result: false, message: MESSAGES.notConnected};
+            return this._request(request, timeout);
+        });
+        queue.tail = reply.then(() => new Promise(resolve => setTimeout(resolve, COMMAND_PAUSE_V1)));
+        return reply;
+    }
+
     // Record a failed response for the response reporter and return it.
     _fail (response) {
         this._lastMessage = describeError(response.message);
@@ -326,7 +353,8 @@ class Scratch3jtmicrobituart {
         return this._connected;
     }
 
-    // Check that the micro:bit is a V2 for a V2 block; record the reason when not.
+    // Check that the micro:bit is a V2 for a block that a V1 lacks or that stops it (the light sensor,
+    // the compass and the pin touches); record the reason when not.
     _readyV2 () {
         if (!this._ready()) return false;
         if (this._version === 'V1') {
@@ -344,7 +372,7 @@ class Scratch3jtmicrobituart {
      */
     _command (line, timeout = LONG_TIMEOUT) {
         if (!this._ready()) return Promise.resolve(this._lastMessage);
-        return this._request(`uart ${line}`, timeout).then(response => {
+        return this._uartRequest(`uart ${line}`, timeout).then(response => {
             if (!response.result) return this._fail(response);
             this._lastMessage = 'OK';
             return this._lastMessage;
@@ -363,7 +391,7 @@ class Scratch3jtmicrobituart {
         const cache = this._cache[line] || (this._cache[line] = {value: fallback, time: 0});
         if (cache.pending) return cache.pending;
         if (Date.now() - cache.time < FRAME_INTERVAL) return cache.value;
-        cache.pending = this._request(`uartread ${line}`).then(response => {
+        cache.pending = this._uartRequest(`uartread ${line}`).then(response => {
             let value = fallback;
             if (response.result) value = decode(response.message);
             else this._fail(response);
@@ -400,7 +428,7 @@ class Scratch3jtmicrobituart {
                     return this._fail({message: MESSAGES.helperFailed});
                 }
                 if (!response.result) return this._fail(response);
-                return this._request('uart hi').then(hello => {
+                return this._uartRequest('uart hi').then(hello => {
                     if (!hello.result || !hello.message.startsWith(PROGRAM_NAME)) {
                         this._fail(hello.result ? {message: MESSAGES.noProgram} : hello);
                         const reason = this._lastMessage;
@@ -499,9 +527,7 @@ class Scratch3jtmicrobituart {
         if (this._version === 'V1') {
             const hats = this._hatFields('whenButtonPressed', 'BUTTON').size +
                 this._hatFields('whenGesture', 'GESTURE').size;
-            const pins = [...this._hatFields('whenPinTouched', 'PIN')].filter(pin => TOUCH_PINS.includes(Number(pin)))
-                .sort();
-            const line = hats || pins.length ? ['st', ...pins].join(' ') : null;
+            const line = hats ? 'st' : null;
             if (line !== this._stateLine) {
                 this._stateLine = line;
                 this._state = null;
@@ -515,7 +541,7 @@ class Scratch3jtmicrobituart {
         }
         if (this._version === 'V2' && this._hatFields('whenLogoTouched', '').size) lines.push('lw');
         const added = lines.filter(line => !this._watched.has(line));
-        return Promise.all(added.map(line => this._request(`uart ${line}`).then(response => {
+        return Promise.all(added.map(line => this._uartRequest(`uart ${line}`).then(response => {
             if (response.result) this._watched.add(line);
             else this._fail(response);
         }))).then(() => null);
@@ -529,16 +555,13 @@ class Scratch3jtmicrobituart {
     _pollState () {
         const line = this._stateLine;
         if (!line) return Promise.resolve(null);
-        return this._request(`uartread ${line}`).then(response => {
+        return this._uartRequest(`uartread ${line}`).then(response => {
             if (!response.result || line !== this._stateLine) return null;
-            const [buttons = '', gesture = '', touches = ''] = response.message.split(' ');
+            const [buttons = '', gesture = ''] = response.message.split(' ');
             const state = {
                 a: buttons[0] === '1',
                 b: buttons[1] === '1',
-                gesture: POLLED_GESTURES[Number(gesture)] || null,
-                touches: line.split(' ').slice(1)
-                    .map((pin, index) => (touches[index] === '1' ? pin : null))
-                    .filter(pin => pin !== null)
+                gesture: POLLED_GESTURES[Number(gesture)] || null
             };
             const last = this._state;
             this._state = state;
@@ -551,9 +574,6 @@ class Scratch3jtmicrobituart {
                 if (state.b && !last.b) events.push('b B');
             }
             if (state.gesture && state.gesture !== last.gesture) events.push(`g ${state.gesture}`);
-            for (const pin of state.touches) {
-                if (!last.touches.includes(pin)) events.push(`t ${pin}`);
-            }
             return {result: true, message: JSON.stringify(events)};
         });
     }
@@ -723,6 +743,7 @@ class Scratch3jtmicrobituart {
     }
 
     getLightLevel () {
+        if (!this._readyV2()) return '';
         return this._number('ll');
     }
 
@@ -741,20 +762,24 @@ class Scratch3jtmicrobituart {
     }
 
     isPinTouched (args) {
+        if (!this._readyV2()) return false;
         const pin = this._pin(args.PIN, TOUCH_PINS);
         return pin === null ? false : this._flag(`tc ${pin}`);
     }
 
     getBearing () {
+        if (!this._readyV2()) return '';
         return this._number('hd');
     }
 
     getMagneticForce (args) {
+        if (!this._readyV2()) return '';
         const axis = Cast.toString(args.AXIS);
         return ['x', 'y', 'z', 's'].includes(axis) ? this._number(`mf ${axis}`) : '';
     }
 
     calibrateCompass () {
+        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
         return this._command('cc');
     }
 
