@@ -272,7 +272,7 @@ class Scratch3jttello {
                 {
                     opcode: 'stop',
                     blockType: BlockType.COMMAND,
-                    text: 'その場でホバリングする'
+                    text: 'その場で一時停止する'
                 },
                 {
                     opcode: 'curve',
