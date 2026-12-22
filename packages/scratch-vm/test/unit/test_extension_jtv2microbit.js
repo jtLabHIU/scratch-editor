@@ -530,3 +530,39 @@ tap.test('event hats ask for their events and start for the queued ones', async 
     await extension.sendEvent({ID: 9001, VALUE: 300});
     t.same(sent(helper), ['write clientEvent 29232c01']);
 });
+
+tap.test('event hats ask for one event per write and ask again for the rest after a failure', async t => {
+    // a write of six events (24 bytes) timed out and stalled the link
+    const ids = [9000, 9002, 9003, 9004, 9005, 9006];
+    const blocks = {};
+    for (const id of ids) {
+        blocks[`hat${id}`] = {opcode: 'jtv2microbit_whenEventReceived', inputs: {ID: {shadow: `shadow${id}`}}};
+        blocks[`shadow${id}`] = {opcode: 'math_number', fields: {NUM: {value: String(id)}}};
+    }
+    const targets = [{isOriginal: true, blocks: {_blocks: blocks}}];
+    const {extension, helper} = await connected(t, {}, targets);
+    // the event ID as a little-endian 16-bit number, then the value 0 (any value)
+    const requirement = id => `write clientRequirements ${(id & 0xff).toString(16).padStart(2, '0')}${
+        (id >> 8).toString(16).padStart(2, '0')}0000`;
+    let failing = requirement(9004);
+    const handler = deviceHandler({model: MODEL_V2, a: '', b: '', connected: true});
+    extension._client.request = message => {
+        helper.requests.push({message});
+        if (message === failing) {
+            return Promise.resolve({result: false, message: 'Write timed out: clientRequirements'});
+        }
+        return Promise.resolve(handler(message));
+    };
+    helper.requests.length = 0;
+    await extension._requestEvents();
+    t.same(sent(helper), ids.slice(0, 4).map(requirement), 'one event per write, stopping at the failure');
+
+    failing = null;
+    helper.requests.length = 0;
+    await extension._requestEvents();
+    t.same(sent(helper), ids.slice(3).map(requirement), 'the failed and remaining events are asked for again');
+
+    helper.requests.length = 0;
+    await extension._requestEvents();
+    t.same(sent(helper), [], 'nothing is asked for twice');
+});

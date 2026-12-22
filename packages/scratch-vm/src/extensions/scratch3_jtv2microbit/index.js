@@ -1268,20 +1268,25 @@ class Scratch3jtv2microbit {
 
     /*
      * Ask the micro:bit to notify the events of the event hats added since the last request;
-     * the micro:bit keeps the earlier requests until disconnected.
+     * the micro:bit keeps the earlier requests until disconnected. One event (4 bytes) is written
+     * at a time: a write longer than 20 bytes (six events) timed out and stalled the link until
+     * the micro:bit was disconnected. After a failure, the rest are asked for on the next check.
      */
     _requestEvents () {
         const added = [...this._eventHatIds()].filter(id => !this._eventIds.has(id));
-        if (added.length === 0) return Promise.resolve(null);
-        const hex = added.map(id => uintToHex(id, 2) + uintToHex(0, 2)).join('');
-        return this._request(`write clientRequirements ${hex}`).then(response => {
-            if (!response.result) {
-                this._fail(response);
-                return null;
-            }
-            for (const id of added) this._eventIds.add(id);
-            return null;
-        });
+        const next = () => {
+            if (added.length === 0) return Promise.resolve(null);
+            const id = added.shift();
+            return this._request(`write clientRequirements ${uintToHex(id, 2)}${uintToHex(0, 2)}`).then(response => {
+                if (!response.result) {
+                    this._fail(response);
+                    return null;
+                }
+                this._eventIds.add(id);
+                return next();
+            });
+        };
+        return next();
     }
 
     // Start the event hats for the events (4 bytes each) that jtS3H queued since the last poll.
