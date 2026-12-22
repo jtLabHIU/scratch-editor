@@ -42,6 +42,12 @@ const FREEFALL_THRESHOLD = 400;
 const SHAKE_THRESHOLD = 400;
 const SHAKE_COUNT = 4;
 const SHAKE_WINDOW = 1000;
+/**
+ * a posture (or no posture) starts the gesture hats only after this many polls in a row, as the
+ * micro:bit runtime damps its gestures, so a hand near a threshold does not repeat a posture;
+ * shake and free fall are short and start them at once
+ */
+const GESTURE_DAMPING = 5;
 
 /** PWM period of a servo and the default analog output period (µs), as in MakeCode */
 const DEFAULT_PWM_PERIOD = 20000;
@@ -253,6 +259,8 @@ class Scratch3jtv2microbit {
         /** whether the project has gesture hats (checked once a second), and the gesture last seen */
         this._gestureHats = false;
         this._lastGesture = null;
+        this._gestureCandidate = null;
+        this._gestureCount = 0;
     }
 
     /**
@@ -821,13 +829,19 @@ class Scratch3jtv2microbit {
             Object.values(target.blocks._blocks).some(block => block.opcode === opcode));
     }
 
-    // Start the hats of a gesture when it begins, as the edge-activated hat did.
+    // Start the hats of a gesture when it begins and has lasted long enough (see GESTURE_DAMPING).
     _startGestureHats () {
         const gesture = this._currentGesture();
-        if (gesture && gesture !== this._lastGesture) {
-            this.runtime.startHats('jtv2microbit_whenGesture', {GESTURE: gesture});
+        if (gesture !== this._gestureCandidate) {
+            this._gestureCandidate = gesture;
+            this._gestureCount = 0;
         }
+        this._gestureCount++;
+        if (gesture === this._lastGesture) return;
+        const immediate = gesture === 'shake' || gesture === 'freeFall';
+        if (!immediate && this._gestureCount < GESTURE_DAMPING) return;
         this._lastGesture = gesture;
+        if (gesture) this.runtime.startHats('jtv2microbit_whenGesture', {GESTURE: gesture});
     }
 
     // The hat is started only when its button is pressed (or by clicking the script).

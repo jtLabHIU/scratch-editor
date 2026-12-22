@@ -451,11 +451,27 @@ tap.test('gesture hats are started by the polling when a gesture begins', async 
         'read accelerometerData': () => ({result: true, message: accel})
     }), gestureHatTargets());
     await extension.connect({NAME: 'pogot'});
-    await wait(200);
+    await wait(600);
     t.same(hats, [['jtv2microbit_whenGesture', 'screenUp']], 'once while the gesture lasts');
+
+    // A hand near the threshold goes in and out of the posture without starting it again.
+    for (let i = 0; i < 6; i++) {
+        accel = accelHex(0, 0, i % 2 ? -1024 : -700);
+        await wait(40);
+    }
+    accel = accelHex(0, 0, -1024);
+    await wait(300);
+    t.same(hats.length, 1, 'a flickering posture is not repeated');
+
     accel = accelHex(-900, 0, 0);
-    await wait(150);
+    await wait(60);
+    t.same(hats.length, 1, 'a new posture waits until it lasts');
+    await wait(600);
     t.same(hats.slice(1), [['jtv2microbit_whenGesture', 'tiltLeft']]);
+
+    accel = accelHex(10, 20, 30);
+    await wait(200);
+    t.same(hats.slice(2), [['jtv2microbit_whenGesture', 'freeFall']], 'a free fall starts at once');
     t.equal(extension.whenGesture({GESTURE: 'shake'}), true, 'a started or clicked hat runs its script');
 });
 
