@@ -591,6 +591,16 @@ tap.test('event hats ask for their events and start for the queued ones', async 
     t.equal(extension.getEventValue(), 5);
     t.equal(extension.whenEventReceived({ID: 9002}), false);
 
+    // The VM checks every started hat before running their scripts.
+    events = '2823050029230700';
+    await wait(100);
+    const first = {thread: {}};
+    const second = {thread: {}};
+    t.equal(extension.whenEventReceived({ID: 9000}, first), true);
+    t.equal(extension.whenEventReceived({ID: 9001}, second), true);
+    t.equal(extension.getEventValue({}, first), 5, 'each script keeps the value of its own event');
+    t.equal(extension.getEventValue({}, second), 7);
+
     helper.requests.length = 0;
     await extension.sendEvent({ID: 9001, VALUE: 300});
     t.same(sent(helper), ['write clientEvent 29232c01']);

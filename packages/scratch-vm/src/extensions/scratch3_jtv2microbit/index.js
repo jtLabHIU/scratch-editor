@@ -1354,15 +1354,26 @@ class Scratch3jtv2microbit {
         this.runtime.startHats('jtv2microbit_whenEventReceived');
     }
 
-    // Started by the event polling; runs only for the IDs received in the last poll.
-    whenEventReceived (args) {
+    /*
+     * Started by the event polling; runs only for the IDs received in the last poll.
+     * The VM checks every started hat before it runs their scripts, so the value is kept on the
+     * script's thread: events received together must not all show the value of the last one.
+     */
+    whenEventReceived (args, util) {
         const id = Math.round(Cast.toNumber(args.ID));
         if (!this._events.received.has(id)) return false;
-        this._events.value = this._events.received.get(id);
+        const value = this._events.received.get(id);
+        this._events.value = value;
+        if (util && util.thread) util.thread.jtv2microbitEventValue = value;
         return true;
     }
 
-    getEventValue () {
+    // The value of the event that started this script, or else of the latest event.
+    getEventValue (args, util) {
+        const thread = util && util.thread;
+        if (thread && Object.prototype.hasOwnProperty.call(thread, 'jtv2microbitEventValue')) {
+            return thread.jtv2microbitEventValue;
+        }
         return this._events.value;
     }
 
