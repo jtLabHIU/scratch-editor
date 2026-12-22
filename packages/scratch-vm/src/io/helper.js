@@ -55,6 +55,8 @@ class Helper extends JSONRPC{
         this._pendingRequests = new Set();
 
         this._meshSensors = {};
+        // whether this client hosts or has joined Mesh: variables and broadcasts are sent only then
+        this._meshActive = false;
         // notifications that already logged being unable to send while disconnected
         this._unsentLogged = new Set();
 
@@ -164,6 +166,7 @@ class Helper extends JSONRPC{
                 this._comm.sock = null;
                 this._connectionGeneration++;
                 this._meshSensors = {};
+                this._meshActive = false;
                 if (this._finishConnection){
                     log.error('helper WebSocket closed before connecting:', url);
                     this._finishConnection(false);
@@ -204,6 +207,7 @@ class Helper extends JSONRPC{
         if (socket){
             this._connectionGeneration++;
             this._meshSensors = {};
+            this._meshActive = false;
         }
         if (this._finishConnection) this._finishConnection(false);
         if (socket){
@@ -234,7 +238,6 @@ class Helper extends JSONRPC{
                 this._receiveBroadcast(response.key);
             } else if (response.message === 'sensor-update'){
                 this._meshSensors[response.key] = response.value;
-                log.log(this._meshSensors);
             }
         } else if (response.commID === 0){
             log.log('notify (not implemented yet):', response);
@@ -387,10 +390,27 @@ class Helper extends JSONRPC{
     }
 
     /**
-     * has been called from setter on Variable
+     * whether this client hosts or has joined Mesh; reset when the helper connection is lost
+     * @type {boolean}
+     */
+    get meshActive (){
+        return this._meshActive;
+    }
+
+    /**
+     * set by the jtMesh extension when it starts hosting or joins Mesh, and when it stops
+     * @param {boolean} active - whether this client hosts or has joined Mesh
+     */
+    setMeshActive (active){
+        this._meshActive = Boolean(active);
+    }
+
+    /**
+     * has been called from setter on Variable; sent only while Mesh is active
      * @param {Variable} variable - the variable whose value has changed
      */
     onChangeVariable (variable){
+        if (!this._meshActive) return;
         if (this.isOpen()){
             this.request(`sensor-update ${quoteMeshToken(variable.name)} ${quoteMeshToken(variable.value)}`, 'mesh');
         } else {
@@ -399,10 +419,11 @@ class Helper extends JSONRPC{
     }
 
     /**
-     * has been called from broadcast[AndWait] on scratch3_event
+     * has been called from broadcast[AndWait] on scratch3_event; sent only while Mesh is active
      * @param {string} variable - the name of the broadcast message
      */
     onBroadcast (variable){
+        if (!this._meshActive) return;
         if (this.isOpen()){
             this.request(`broadcast ${quoteMeshToken(variable)}`, 'mesh');
         } else {

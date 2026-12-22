@@ -174,6 +174,11 @@ class Scratch3jtmesh {
         }
     }
 
+    // Tell the helper whether to send variables and broadcasts: only while hosting or joined.
+    _updateMeshActive (){
+        this._client.setMeshActive(this._status.serverRunning || this._status.connected);
+    }
+
     startMeshServer(){
         this._syncConnection();
         if(this._status.serverRunning){
@@ -193,6 +198,7 @@ class Scratch3jtmesh {
                     this._status.serverRunning = true;
                     this._status.ip = result.message;
                 }
+                this._updateMeshActive();
                 return result.message;
             });
         }
@@ -218,6 +224,7 @@ class Scratch3jtmesh {
                     this._status.connected = false;
                     this._status.ip = null;
                 }
+                this._updateMeshActive();
                 return result.message;
             });
         }
@@ -238,6 +245,7 @@ class Scratch3jtmesh {
                 this._status.connected = false;
                 this._status.ip = null;
             }
+            this._updateMeshActive();
             return result.message;
         });
     }

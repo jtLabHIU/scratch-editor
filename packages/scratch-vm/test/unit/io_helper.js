@@ -53,6 +53,7 @@ test('helper connection lifecycle', async suite => {
         helper.request = (...args) => requests.push(args);
         try {
             MockWebSocket.instances.at(-1).emit('open');
+            helper.setMeshActive(true);
             target.createVariable('id', 'score', Variable.SCALAR_TYPE, false);
             target.variables.id.value = 42;
             target.variables.id.value = 'say "hi"';
@@ -63,6 +64,45 @@ test('helper connection lifecycle', async suite => {
         } finally {
             helper.close();
         }
+    });
+
+    await suite.test('variables and broadcasts are sent only while Mesh is active', async t => {
+        const helper = new Helper({});
+        t.teardown(() => helper.close());
+        const requests = [];
+        helper.request = (...args) => requests.push(args);
+        const connecting = helper.open();
+        const socket = MockWebSocket.instances.at(-1);
+        socket.emit('open');
+        t.equal(await connecting, true);
+
+        // not hosting or joined: nothing is sent, and nothing is logged
+        const messages = [];
+        const originalLog = log.log;
+        log.log = (...args) => messages.push(args);
+        try {
+            helper.onChangeVariable({name: 'score', value: 1});
+            helper.onBroadcast('go');
+        } finally {
+            log.log = originalLog;
+        }
+        t.same(requests, []);
+        t.same(messages, []);
+        t.equal(helper.meshActive, false);
+
+        helper.setMeshActive(true);
+        helper.onChangeVariable({name: 'score', value: 2});
+        helper.onBroadcast('go');
+        t.same(requests, [['sensor-update "score" "2"', 'mesh'], ['broadcast "go"', 'mesh']]);
+
+        helper.setMeshActive(false);
+        helper.onChangeVariable({name: 'score', value: 3});
+        t.equal(requests.length, 2);
+
+        // the Mesh state is discarded when the helper connection is lost
+        helper.setMeshActive(true);
+        socket.emit('close');
+        t.equal(helper.meshActive, false);
     });
 
     await suite.test('runtime registers an independent helper with its own connection', async t => {
@@ -190,6 +230,7 @@ test('helper connection lifecycle', async suite => {
         const messages = [];
         const originalLog = log.log;
         log.log = (...args) => messages.push(args);
+        helper.setMeshActive(true);
         try {
             helper.onBroadcast('test');
             helper.onChangeVariable({name: 'test', value: 1});
@@ -207,6 +248,7 @@ test('helper connection lifecycle', async suite => {
             t.equal(await reconnecting, true);
             socket.emit('close');
             messages.length = 0;
+            helper.setMeshActive(true);
             helper.onChangeVariable({name: 'test', value: 3});
             helper.onChangeVariable({name: 'test', value: 4});
             t.same(messages, [
@@ -428,13 +470,20 @@ test('helper connection lifecycle', async suite => {
 
     await suite.test('Mesh command blocks return nothing but keep the reply', async t => {
         const reply = {result: true, message: '192.0.2.1 (ethernet)'};
-        const mesh = new Mesh({ioDevices: {helper: {connectionGeneration: 0, request: async () => reply}}});
+        const active = [];
+        const helper = {
+            connectionGeneration: 0,
+            request: async () => reply,
+            setMeshActive: value => active.push(value)
+        };
+        const mesh = new Mesh({ioDevices: {helper}});
         t.equal(mesh.lastResponse(), '');
         t.type(await mesh.startMeshServer(), 'undefined');
         t.equal(mesh.lastResponse(), '192.0.2.1 (ethernet)');
         t.type(await mesh.connectMesh({HOST: '192.0.2.2'}), 'undefined');
         t.equal(mesh.lastResponse(), 'server is already running on this host');
         t.type(await mesh.stopMesh(), 'undefined');
+        t.same(active, [true, false], 'the helper sends Mesh messages only while hosting');
         t.ok(mesh.getInfo().blocks.some(block => block.opcode === 'lastResponse' && block.blockType === 'reporter'));
     });
 
@@ -502,10 +551,12 @@ test('helper connection lifecycle', async suite => {
             return {result: true, message: '127.0.0.1'};
         };
         await extension.startMeshServer();
+        t.equal(helper.meshActive, true);
         first.emit('message', {
             data: JSON.stringify({commID: -1, message: 'sensor-update', key: 'test', value: 42})
         });
         first.emit('close');
+        t.equal(helper.meshActive, false);
         t.equal(extension.showIPAddress(), null);
         t.equal(helper.getMeshSensorValue('test').result, false);
         const opening = helper.open();
@@ -518,6 +569,7 @@ test('helper connection lifecycle', async suite => {
         MockWebSocket.instances.at(-1).emit('open');
         await reconnecting;
         await extension.connectMesh({HOST: '192.0.2.1'});
+        t.equal(helper.meshActive, true);
         helper.close();
         t.equal(extension.showIPAddress(), null);
         const lastOpening = helper.open();
@@ -543,5 +595,6 @@ test('helper connection lifecycle', async suite => {
         t.type(await pending, 'undefined');
         t.equal(extension.lastResponse(), 'helper disconnected');
         t.equal(extension.showIPAddress(), null);
+        t.equal(helper.meshActive, false);
     });
 });
