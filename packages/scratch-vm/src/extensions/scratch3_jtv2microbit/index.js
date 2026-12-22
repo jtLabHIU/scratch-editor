@@ -185,8 +185,10 @@ const postureOf = function (accel) {
  * @param {string} message
  * @returns {string}
  */
+const MISSING_SERVICE = /Characteristic not ready: (\w+)/;
+
 const describeError = function (message) {
-    const missing = /Characteristic not ready: (\w+)/.exec(message || '');
+    const missing = MISSING_SERVICE.exec(message || '');
     if (missing) {
         return `この機能に必要なBluetoothサービスが有効になっていません（${missing[1]}）。` +
             'MakeCodeで対応するBluetoothサービスを開始するプログラムを書き込んでください。';
@@ -239,6 +241,8 @@ class Scratch3jtv2microbit {
         this._buttons = {A: 0, B: 0};
         /** per characteristic: the latest decoded value, its time and the request in flight */
         this._cache = {};
+        /** characteristics of services that the program does not start, with the message for the user */
+        this._missing = new Map();
         /** the latest accelerometer sample and the recent sign changes for shake detection */
         this._motion = {accel: null, signs: {x: 0, y: 0, z: 0}, flips: []};
         /** IO Pin service bit masks (analog, input) once read, PWM periods and analog values per pin */
@@ -246,6 +250,9 @@ class Scratch3jtv2microbit {
         /** event IDs whose events the micro:bit has been asked to notify, and the last received events */
         this._eventIds = new Set();
         this._events = {received: new Map(), value: 0};
+        /** whether the project has gesture hats (checked once a second), and the gesture last seen */
+        this._gestureHats = false;
+        this._lastGesture = null;
     }
 
     /**
@@ -429,8 +436,9 @@ class Scratch3jtv2microbit {
                     opcode: 'whenGesture',
                     text: '[GESTURE] とき',
                     blockType: BlockType.HAT,
-                    // Edge-activated: the runtime evaluates it every frame, which reads the accelerometer.
-                    isEdgeActivated: true,
+                    // Started by the polling when the gesture begins, like the button hat, so the green
+                    // flag does not show the project as running while the hat only waits.
+                    isEdgeActivated: false,
                     arguments: {
                         GESTURE: {
                             type: ArgumentType.STRING,
@@ -735,8 +743,9 @@ class Scratch3jtv2microbit {
     }
 
     /*
-     * Poll the latest button notifications and the queued micro:bit events while connected;
-     * once a second, check the link and ask for the events of newly added event hats.
+     * Poll the latest button notifications, the queued micro:bit events and, for the gesture hats,
+     * the accelerometer while connected; once a second, check the link, look for gesture hats and
+     * ask for the events of newly added event hats.
      */
     _startPolling (generation) {
         this._stopPolling();
@@ -745,22 +754,26 @@ class Scratch3jtv2microbit {
             this._pollTimer = null;
             if (!this._connected || generation !== this._client.connectionGeneration) return;
             const checkStatus = Date.now() - lastStatus >= STATUS_INTERVAL;
+            if (checkStatus) this._gestureHats = this._hasHats('jtv2microbit_whenGesture');
             const requests = [
                 this._request(`notified ${BUTTONS.A}`),
                 this._request(`notified ${BUTTONS.B}`),
-                this._eventIds.size ? this._request('notified microbitEvent') : null
+                this._eventIds.size ? this._request('notified microbitEvent') : null,
+                // quiet: polling must not overwrite the response of other blocks
+                this._gestureHats ? this._readAccelerometer(true) : null
             ];
             if (checkStatus) {
                 lastStatus = Date.now();
                 requests.push(this._request('status'));
                 requests.push(this._requestEvents());
             }
-            Promise.all(requests).then(([a, b, events, status]) => {
+            Promise.all(requests).then(([a, b, events, , status]) => {
                 if (!this._connected || generation !== this._client.connectionGeneration) return;
                 const previous = Object.assign({}, this._buttons);
                 if (a.result && a.message) this._buttons.A = parseInt(a.message.slice(0, 2), 16) || 0;
                 if (b.result && b.message) this._buttons.B = parseInt(b.message.slice(0, 2), 16) || 0;
                 this._startButtonHats(previous);
+                if (this._gestureHats) this._startGestureHats();
                 if (events && events.result && events.message) this._receiveEvents(events.message);
                 if (status && status.result && !isLinkUp(status.message)) {
                     this._resetDevice();
@@ -798,6 +811,25 @@ class Scratch3jtv2microbit {
         }
     }
 
+    /**
+     * whether a hat of the opcode is in the project
+     * @param {string} opcode the hat's opcode
+     * @returns {boolean} true if any sprite or the stage has one
+     */
+    _hasHats (opcode) {
+        return (this.runtime.targets || []).some(target => target.isOriginal && target.blocks &&
+            Object.values(target.blocks._blocks).some(block => block.opcode === opcode));
+    }
+
+    // Start the hats of a gesture when it begins, as the edge-activated hat did.
+    _startGestureHats () {
+        const gesture = this._currentGesture();
+        if (gesture && gesture !== this._lastGesture) {
+            this.runtime.startHats('jtv2microbit_whenGesture', {GESTURE: gesture});
+        }
+        this._lastGesture = gesture;
+    }
+
     // The hat is started only when its button is pressed (or by clicking the script).
     whenButtonPressed () {
         return true;
@@ -824,15 +856,26 @@ class Scratch3jtv2microbit {
      * @param {*} fallback value while not connected or when the read fails
      * @returns {*|Promise<*>}
      */
-    _readCached (characteristic, decode, fallback) {
+    _readCached (characteristic, decode, fallback, quiet = false) {
         if (!this._ready()) return fallback;
+        // A missing service stays missing until the micro:bit reconnects: do not ask again.
+        if (this._missing.has(characteristic)) {
+            if (!quiet) this._lastMessage = this._missing.get(characteristic);
+            return fallback;
+        }
         const cache = this._cache[characteristic] || (this._cache[characteristic] = {value: fallback, time: 0});
         if (cache.pending) return cache.pending;
         if (Date.now() - cache.time < FRAME_INTERVAL) return cache.value;
         cache.pending = this._request(`read ${characteristic}`).then(response => {
             let value = fallback;
-            if (response.result) value = decode(response.message);
-            else this._fail(response);
+            if (response.result) {
+                value = decode(response.message);
+            } else if (MISSING_SERVICE.test(response.message || '')) {
+                // Tell it once, even to a hat, so that the user learns why the hat never starts.
+                this._missing.set(characteristic, this._fail(response));
+            } else if (!quiet) {
+                this._fail(response);
+            }
             cache.value = value;
             cache.time = Date.now();
             cache.pending = null;
@@ -935,13 +978,13 @@ class Scratch3jtv2microbit {
      * the latest accelerometer sample (mg), read at most once a frame; also tracks shakes
      * @returns {?{x: number, y: number, z: number}|Promise<?object>}
      */
-    _readAccelerometer () {
+    _readAccelerometer (quiet = false) {
         return this._readCached('accelerometerData', hex => {
             if (hex.length < 12) return null;
             const accel = {x: hexToInt(hex, 0, 2, true), y: hexToInt(hex, 2, 2, true), z: hexToInt(hex, 4, 2, true)};
             this._trackMotion(accel);
             return accel;
-        }, null);
+        }, null, quiet);
     }
 
     // Count the sign changes beyond the shake threshold on each axis, as the micro:bit runtime does.
@@ -974,15 +1017,9 @@ class Scratch3jtv2microbit {
         return postureOf(accel);
     }
 
-    /*
-     * Evaluated by the runtime every frame: answer from the latest sample at once and
-     * request a new one, so that the hat does not wait for Bluetooth.
-     */
-    whenGesture (args) {
-        this._syncConnection();
-        if (!this._connected) return false;
-        this._readAccelerometer();
-        return this._currentGesture() === Cast.toString(args.GESTURE);
+    // The hat is started only when its gesture begins (or by clicking the script).
+    whenGesture () {
+        return true;
     }
 
     isGesture (args) {

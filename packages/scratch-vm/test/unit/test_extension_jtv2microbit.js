@@ -39,7 +39,7 @@ const createExtension = (t, handler, targets = []) => {
     const runtime = {
         ioDevices: {helper},
         targets,
-        startHats: (opcode, fields) => hats.push(fields ? [opcode, fields.BUTTON] : [opcode])
+        startHats: (opcode, fields) => hats.push(fields ? [opcode, fields.BUTTON || fields.GESTURE] : [opcode])
     };
     const extension = new Extension(runtime);
     t.teardown(() => extension._resetDevice());
@@ -417,6 +417,57 @@ tap.test('acceleration, strength and rotation decode the accelerometer data', as
     t.equal(sent(helper).length, 1, 'one read serves a frame');
 });
 
+const gestureHatTargets = () => [{
+    isOriginal: true,
+    blocks: {_blocks: {hat: {opcode: 'jtv2microbit_whenGesture', fields: {GESTURE: {value: 'shake'}}}}}
+}];
+const reads = (helper, characteristic) => sent(helper).filter(message => message === `read ${characteristic}`).length;
+
+tap.test('a missing service is asked for once per connection and the gesture hats do not repeat it', async t => {
+    const state = {model: MODEL_V2, a: '', b: '', connected: true};
+    const {extension, helper} = createExtension(t, deviceHandler(state, {
+        'read accelerometerData': () => ({result: false, message: 'Characteristic not ready: accelerometerData'})
+    }), gestureHatTargets());
+    await extension.connect({NAME: 'pogot'});
+    await wait(150);
+    t.match(extension.lastResponse(), /accelerometerData.*MakeCode/, 'the first failure is told, even for a hat');
+
+    await extension.displayText({TEXT: 'Hi'});
+    await wait(150);
+    t.equal(extension.lastResponse(), 'OK', 'the gesture hats leave the response of other blocks');
+    t.equal(await extension.getAcceleration({AXIS: 'x'}), '');
+    t.match(extension.lastResponse(), /accelerometerData/, 'a reporter still tells it');
+    t.equal(reads(helper, 'accelerometerData'), 1, 'the micro:bit is not asked again');
+
+    await extension.connect({NAME: 'pogot'});
+    await wait(150);
+    t.equal(reads(helper, 'accelerometerData'), 2, 'asked again after reconnecting');
+});
+
+tap.test('gesture hats are started by the polling when a gesture begins', async t => {
+    let accel = accelHex(0, 0, -1024);
+    const state = {model: MODEL_V2, a: '', b: '', connected: true};
+    const {extension, hats} = createExtension(t, deviceHandler(state, {
+        'read accelerometerData': () => ({result: true, message: accel})
+    }), gestureHatTargets());
+    await extension.connect({NAME: 'pogot'});
+    await wait(200);
+    t.same(hats, [['jtv2microbit_whenGesture', 'screenUp']], 'once while the gesture lasts');
+    accel = accelHex(-900, 0, 0);
+    await wait(150);
+    t.same(hats.slice(1), [['jtv2microbit_whenGesture', 'tiltLeft']]);
+    t.equal(extension.whenGesture({GESTURE: 'shake'}), true, 'a started or clicked hat runs its script');
+});
+
+tap.test('without gesture hats the polling does not read the accelerometer', async t => {
+    const state = {model: MODEL_V2, a: '', b: '', connected: true};
+    const {extension, helper, hats} = createExtension(t, deviceHandler(state));
+    await extension.connect({NAME: 'pogot'});
+    await wait(150);
+    t.equal(reads(helper, 'accelerometerData'), 0);
+    t.same(hats, []);
+});
+
 tap.test('gestures follow the micro:bit postures, free fall and shake', async t => {
     t.equal(Extension.postureOf({x: -900, y: 0, z: 0}), 'tiltLeft');
     t.equal(Extension.postureOf({x: 900, y: 0, z: 0}), 'tiltRight');
@@ -428,9 +479,7 @@ tap.test('gestures follow the micro:bit postures, free fall and shake', async t 
 
     let accel = accelHex(0, 0, -1024);
     const {extension} = await connected(t, {accelerometerData: () => ({result: true, message: accel})});
-    t.equal(extension.whenGesture({GESTURE: 'screenUp'}), false, 'the hat answers at once before the first sample');
     t.equal(await extension.isGesture({GESTURE: 'screenUp'}), true);
-    t.equal(extension.whenGesture({GESTURE: 'screenUp'}), true);
 
     accel = accelHex(10, 20, 30);
     await wait(40);
