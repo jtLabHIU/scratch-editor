@@ -203,7 +203,8 @@ tap.test('getBearing decodes little-endian degrees and reports an uncalibrated c
     bearing = '';
     await wait(150);
     t.equal(await extension.getBearing(), '');
-    t.match(extension.lastResponse(), /校正/);
+    t.match(extension.lastResponse(), /校正されていません/);
+    t.match(extension.lastResponse(), /つなぐ前/, 'a V1 is told to calibrate before connecting');
 });
 
 tap.test('getBearing shares a request and reuses a fresh value', async t => {
@@ -232,6 +233,7 @@ tap.test('isCompassCalibrated tells an uncalibrated V1 by an empty bearing', asy
     await extension.connect({NAME: 'pogot'});
     t.equal(await extension.isCompassCalibrated(), false);
     t.match(extension.lastResponse(), /校正されていません/);
+    t.match(extension.lastResponse(), /つなぐ前/);
     bearing = '0e01';
     t.equal(await extension.isCompassCalibrated(), true);
 });
@@ -252,6 +254,7 @@ tap.test('isCompassCalibrated takes ten reads of 0 on a V2 as uncalibrated', asy
     t.equal(await extension.isCompassCalibrated(), false);
     t.equal(reads, 10);
     t.match(extension.lastResponse(), /校正されていません/);
+    t.match(extension.lastResponse(), /「コンパスを校正する」/, 'a V2 can be calibrated through Bluetooth');
 
     // north jitters around 0, so a value other than 0 soon appears
     reads = 0;
@@ -278,6 +281,8 @@ tap.test('calibrateCompass refuses V1 without writing', async t => {
 
     await extension.calibrateCompass();
     t.match(extension.lastResponse(), /V1/);
+    t.match(extension.lastResponse(), /つなぐ前/);
+    t.notMatch(extension.lastResponse(), /書き込/, 'another program would not keep the calibration');
     t.equal(helper.requests.length, 0);
 });
 

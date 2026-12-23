@@ -74,9 +74,12 @@ const PINS = [0, 1, 2, 8, 12, 13, 14, 15, 16];
 const MESSAGES = {
     helperFailed: 'jtS3Hとの通信に失敗しました。jtS3Hが起動しているか確認してください。',
     notConnected: 'micro:bitに接続していません。',
+    // A V1 hangs when it calibrates while connected, so it is calibrated before connecting.
     v1Calibration: 'micro:bit V1はBluetoothからコンパスを校正できません。' +
-        'MakeCodeで input.calibrateCompass() を実行するプログラムを書き込み、本体で校正してください。',
+        'Scratchにつなぐ前に、micro:bit本体で校正してください（jtS3Hのmicro:bit (GATT)プログラムのREADMEを参照）。',
     uncalibrated: 'コンパスが校正されていません。「コンパスを校正する」を使うか、本体で校正してください。',
+    uncalibratedV1: 'コンパスが校正されていません。micro:bit V1は、Scratchにつなぐ前にmicro:bit本体で' +
+        '校正してください（jtS3Hのmicro:bit (GATT)プログラムのREADMEを参照）。',
     calibrated: 'コンパスの校正が完了しました。',
     calibrationFailed: 'コンパスの校正に失敗しました。',
     calibrationTimeout: 'コンパスの校正が時間内に完了しませんでした。',
@@ -1074,7 +1077,7 @@ class Scratch3jtv2microbit {
     getBearing () {
         return this._readCached('magnetometerBearing', hex => {
             if (hex.length < 4) {
-                this._lastMessage = MESSAGES.uncalibrated;
+                this._lastMessage = this._uncalibratedMessage();
                 return '';
             }
             return hexToInt(hex, 0, 2, false);
@@ -1116,12 +1119,17 @@ class Scratch3jtv2microbit {
                 return true;
             }
             if (response.message.length < 4 || remaining <= 1) {
-                this._lastMessage = MESSAGES.uncalibrated;
+                this._lastMessage = this._uncalibratedMessage();
                 return false;
             }
             return new Promise(resolve => setTimeout(resolve, FRAME_INTERVAL)).then(() => read(remaining - 1));
         });
         return read(UNCALIBRATED_ZERO_READS);
+    }
+
+    // The advice for an uncalibrated compass: a V1 cannot be calibrated through Bluetooth.
+    _uncalibratedMessage () {
+        return this._version === 'V1' ? MESSAGES.uncalibratedV1 : MESSAGES.uncalibrated;
     }
 
     calibrateCompass () {
