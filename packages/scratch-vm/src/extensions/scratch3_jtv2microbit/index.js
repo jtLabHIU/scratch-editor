@@ -179,8 +179,9 @@ const barGraphMatrix = function (value, high) {
 const postureOf = function (accel) {
     if (accel.x < -TILT_THRESHOLD) return 'tiltLeft';
     if (accel.x > TILT_THRESHOLD) return 'tiltRight';
-    if (accel.y < -TILT_THRESHOLD) return 'logoUp';
-    if (accel.y > TILT_THRESHOLD) return 'logoDown';
+    // The Bluetooth service reads y > 0 with the logo up (checked against the micro:bit's own gestures).
+    if (accel.y > TILT_THRESHOLD) return 'logoUp';
+    if (accel.y < -TILT_THRESHOLD) return 'logoDown';
     if (accel.z < -TILT_THRESHOLD) return 'screenUp';
     if (accel.z > TILT_THRESHOLD) return 'screenDown';
     return null;
@@ -1050,7 +1051,7 @@ class Scratch3jtv2microbit {
     }
 
     /*
-     * pitch: positive when the logo end goes down; roll: positive when the right side goes down;
+     * pitch: positive when the logo end goes up; roll: positive when the right side goes down;
      * both are 0 with the screen up
      */
     getRotation (args) {

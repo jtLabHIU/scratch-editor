@@ -487,8 +487,8 @@ tap.test('without gesture hats the polling does not read the accelerometer', asy
 tap.test('gestures follow the micro:bit postures, free fall and shake', async t => {
     t.equal(Extension.postureOf({x: -900, y: 0, z: 0}), 'tiltLeft');
     t.equal(Extension.postureOf({x: 900, y: 0, z: 0}), 'tiltRight');
-    t.equal(Extension.postureOf({x: 0, y: -900, z: 0}), 'logoUp');
-    t.equal(Extension.postureOf({x: 0, y: 900, z: 0}), 'logoDown');
+    t.equal(Extension.postureOf({x: 0, y: 900, z: 0}), 'logoUp');
+    t.equal(Extension.postureOf({x: 0, y: -900, z: 0}), 'logoDown');
     t.equal(Extension.postureOf({x: 0, y: 0, z: -1000}), 'screenUp');
     t.equal(Extension.postureOf({x: 0, y: 0, z: 1000}), 'screenDown');
     t.equal(Extension.postureOf({x: 500, y: 500, z: -500}), null);
