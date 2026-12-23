@@ -64,13 +64,13 @@ tap.test('getInfo lists the micro:bit blocks', async t => {
         .filter(block => typeof block === 'object')
         .map(block => block.opcode);
     t.same(opcodes, [
-        'connect', 'disconnect', 'isConnected', 'getVersion',
+        'connect', 'disconnect', 'isConnected', 'getVersion', 'lastResponse',
         'displayText', 'displayNumber', 'displayIcon', 'displayArrow', 'displayMatrix', 'displayClear',
         'setScrollInterval', 'plot', 'unplot', 'toggle', 'isLit', 'plotBarGraph',
         'whenButtonPressed', 'isButtonPressed', 'whenGesture', 'isGesture', 'getAcceleration', 'getRotation',
         'getTemperature', 'getBearing', 'getMagneticForce', 'isCompassCalibrated', 'calibrateCompass',
         'digitalWrite', 'digitalRead', 'analogWrite', 'analogRead', 'analogSetPeriod', 'servoWrite',
-        'whenEventReceived', 'getEventValue', 'sendEvent', 'lastResponse'
+        'whenEventReceived', 'getEventValue', 'sendEvent'
     ]);
     t.equal(extension.getInfo().id, 'jtv2microbit', 'saved projects keep finding the extension');
     t.equal(extension.getInfo().name, 'micro:bit (GATT)');

@@ -211,6 +211,7 @@ class Scratch3jtmicrobituart {
                 command('disconnect', 'micro:bitとの接続を切る'),
                 boolean('isConnected', 'micro:bitと接続している'),
                 reporter('getVersion', 'micro:bitの種類'),
+                reporter('lastResponse', 'micro:bitからの返答'),
                 '---',
                 command('displayText', '[TEXT] を表示する', {TEXT: {type: ArgumentType.STRING, defaultValue: 'Hello!'}}),
                 command('displayNumber', '数 [NUM] を表示する', {NUM: number(0)}),
@@ -272,9 +273,7 @@ class Scratch3jtmicrobituart {
                     {PIN: analogPin, ANGLE: {type: ArgumentType.ANGLE, defaultValue: 90}}),
                 command('servoSetPulse', 'サーボのパルス幅を設定する 端子 [PIN] 幅 (µs) [MICROS]',
                     {PIN: analogPin, MICROS: number(1500)}),
-                command('setPull', '端子 [PIN] のプルを [PULL] にする', {PIN: digitalPin, PULL: menu('pulls', '1')}),
-                '---',
-                reporter('lastResponse', 'micro:bitからの返答')
+                command('setPull', '端子 [PIN] のプルを [PULL] にする', {PIN: digitalPin, PULL: menu('pulls', '1')})
             ],
             menus: {
                 // Fields (not inputs) so that startHats can match them.

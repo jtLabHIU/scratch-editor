@@ -304,6 +304,11 @@ class Scratch3jtv2microbit {
                     text: 'micro:bitの種類',
                     blockType: BlockType.REPORTER
                 },
+                {
+                    opcode: 'lastResponse',
+                    text: 'micro:bitからの返答',
+                    blockType: BlockType.REPORTER
+                },
                 '---',
                 {
                     opcode: 'displayText',
@@ -596,12 +601,6 @@ class Scratch3jtv2microbit {
                         ID: {type: ArgumentType.NUMBER, defaultValue: 9001},
                         VALUE: {type: ArgumentType.NUMBER, defaultValue: 0}
                     }
-                },
-                '---',
-                {
-                    opcode: 'lastResponse',
-                    text: 'micro:bitからの返答',
-                    blockType: BlockType.REPORTER
                 }
             ],
             menus: {
