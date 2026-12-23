@@ -1201,10 +1201,13 @@ class Scratch3jtv2microbit {
                 }) :
             Promise.resolve(null);
         const bit = 1 << pin;
+        // A V1 ignores a mask shorter than 4 bytes (it keeps the mask as a uint32) while reading
+        // back what was written; a V2 takes the 3 bytes of the profile.
+        const size = this._version === 'V1' ? 4 : 3;
         const update = (name, characteristic, on) => {
             const value = on ? (pins[name] | bit) : (pins[name] & ~bit);
             if (value === pins[name]) return Promise.resolve(true);
-            return this._request(`write ${characteristic} ${uintToHex(value, 3)}`).then(response => {
+            return this._request(`write ${characteristic} ${uintToHex(value, size)}`).then(response => {
                 if (!response.result) {
                     this._fail(response);
                     return false;

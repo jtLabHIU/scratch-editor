@@ -564,6 +564,25 @@ tap.test('pin blocks configure the IO Pin service and write only changed masks',
     t.match(extension.lastResponse(), /端子/);
 });
 
+tap.test('pin masks are written as 4 bytes to a V1, which ignores shorter ones', async t => {
+    const {extension, helper} = createExtension(t, deviceHandler({model: MODEL_V1, a: '', b: '', connected: true}, {
+        'read pinAdConfiguration': () => ({result: true, message: '000000'}),
+        'read pinIoConfiguration': () => ({result: true, message: '000000'}),
+        'read pinData': () => ({result: true, message: '01000239'})
+    }));
+    await extension.connect({NAME: 'gepit'});
+    extension._stopPolling();
+    helper.requests.length = 0;
+
+    t.equal(await extension.digitalRead({PIN: '1'}), 0);
+    t.equal(await extension.analogRead({PIN: '2'}), 229);
+    t.same(sent(helper), [
+        'read pinAdConfiguration', 'read pinIoConfiguration',
+        'write pinIoConfiguration 02000000', 'read pinData',
+        'write pinAdConfiguration 04000000', 'write pinIoConfiguration 06000000', 'read pinData'
+    ]);
+});
+
 tap.test('event hats ask for their events and start for the queued ones', async t => {
     const hatBlock = id => ({
         hat: {opcode: 'jtv2microbit_whenEventReceived', inputs: {ID: {shadow: `shadow${id}`}}},
