@@ -2,9 +2,9 @@
  * @file micro:bit (GATT): a Scratch3 extension for micro:bit V1/V2 through jtS3H
  *      scratch3_jtv2microbit/index.js
  * @module scratch-vm/src/extension/scratch3_jtv2microbit
- * @version 0.02.261213a
+ * @version 0.2.0+261213a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
- * @license MIT (see 'LICENSE' file)
+ * @license MIT
  * @copyright (C) 2020-2026 jtLab, Hokkaido Information University
  *
  * jtS3H relays GATT values of the micro:bit as hex strings (target `microbit`);
@@ -89,7 +89,7 @@ const MESSAGES = {
 
 /**
  * convert a string to hex, replacing characters outside printable ASCII with '?'
- * @param {string} text
+ * @param {string} text the text of a block
  * @returns {string} hex
  */
 const textToHex = function (text) {
@@ -105,7 +105,7 @@ const textToHex = function (text) {
 /**
  * convert a Scratch matrix argument (25 characters of 0/1, row by row) to ledMatrixState hex;
  * each byte is a row and bit 4 is the leftmost LED
- * @param {string} matrix
+ * @param {string} matrix the argument of the block
  * @returns {string} hex
  */
 const matrixToHex = function (matrix) {
@@ -125,9 +125,9 @@ const matrixToHex = function (matrix) {
 
 /**
  * hex of an unsigned little-endian integer
- * @param {number} value
- * @param {number} bytes
- * @returns {string}
+ * @param {number} value the integer
+ * @param {number} bytes how many bytes to write
+ * @returns {string} hex, 2 characters a byte
  */
 const uintToHex = function (value, bytes) {
     let hex = '';
@@ -139,11 +139,11 @@ const uintToHex = function (value, bytes) {
 
 /**
  * read a little-endian integer from hex
- * @param {string} hex
+ * @param {string} hex a GATT value
  * @param {number} offset byte offset
- * @param {number} bytes
- * @param {boolean} signed
- * @returns {number}
+ * @param {number} bytes how many bytes the integer has
+ * @param {boolean} signed whether the integer is signed
+ * @returns {number} the integer
  */
 const hexToInt = function (hex, offset, bytes, signed) {
     let value = 0;
@@ -157,7 +157,7 @@ const hexToInt = function (hex, offset, bytes, signed) {
 /**
  * which LEDs a bar graph lights: from the bottom row up, each row lighting its center first,
  * then the next two, then the outer two (15 steps for the whole matrix)
- * @param {number} value
+ * @param {number} value the value to show
  * @param {number} high the value that lights every LED
  * @returns {string} 25 characters of 0/1
  */
@@ -177,7 +177,7 @@ const barGraphMatrix = function (value, high) {
  * the gesture that the micro:bit runtime would report for a posture;
  * shake and free fall are told apart by the caller
  * @param {{x: number, y: number, z: number}} accel mg
- * @returns {?string}
+ * @returns {?string} the gesture, or null for no posture
  */
 const postureOf = function (accel) {
     if (accel.x < -TILT_THRESHOLD) return 'tiltLeft';
@@ -213,13 +213,13 @@ class Scratch3jtv2microbit {
     constructor (runtime) {
         /**
          * The runtime instantiating this block package.
-         * @type {Runtime}
+         * @type {import('../../engine/runtime')}
          */
         this.runtime = runtime;
 
         /**
          * The portal to the micro:bit
-         * @type {Portal}
+         * @type {import('../jtmicrobit/portal')}
          */
         this._portal = new HelperPortal(this.runtime.ioDevices.helper);
         this._connectionGeneration = this._portal.generation;
@@ -854,10 +854,11 @@ class Scratch3jtv2microbit {
 
     /**
      * read a characteristic at most once a frame, sharing one request among the evaluations of a frame
-     * @param {string} characteristic
-     * @param {function(string): *} decode hex to value; may record a message
-     * @param {*} fallback value while not connected or when the read fails
-     * @returns {*|Promise<*>}
+     * @param {string} characteristic name
+     * @param {function(string): (number|string|boolean|object)} decode hex to value; may record a message
+     * @param {(number|string|boolean|object)} fallback value while not connected or when the read fails
+     * @param {boolean} [quiet] keep the response reporter unchanged on a failure, as polling does
+     * @returns {(number|string|boolean|object)|Promise<(number|string|boolean|object)>} the value, or a promise of it
      */
     _readCached (characteristic, decode, fallback, quiet = false) {
         if (!this._ready()) return fallback;
@@ -922,7 +923,7 @@ class Scratch3jtv2microbit {
 
     /**
      * an LED position from block arguments
-     * @param {object} args
+     * @param {object} args the arguments X and Y of the block
      * @returns {?{x: number, y: number}} null outside the 5 x 5 matrix
      */
     _position (args) {
@@ -979,7 +980,8 @@ class Scratch3jtv2microbit {
 
     /**
      * the latest accelerometer sample (mg), read at most once a frame; also tracks shakes
-     * @returns {?{x: number, y: number, z: number}|Promise<?object>}
+     * @param {boolean} [quiet] keep the response reporter unchanged on a failure, as polling does
+     * @returns {?{x: number, y: number, z: number}|Promise<?object>} the sample, or null when it cannot be read
      */
     _readAccelerometer (quiet = false) {
         return this._readCached('accelerometerData', hex => {
@@ -1008,7 +1010,7 @@ class Scratch3jtv2microbit {
 
     /**
      * the current gesture from the latest sample: shake first, then free fall, then the posture
-     * @returns {?string}
+     * @returns {?string} the gesture, or null for none
      */
     _currentGesture () {
         const accel = this._motion.accel;
@@ -1059,6 +1061,7 @@ class Scratch3jtv2microbit {
     /**
      * bearing in degrees; empty if the compass is not calibrated
      * (V1 returns an empty value, V2 returns 0 and cannot be told apart from north)
+     * @returns {(number|string)|Promise<(number|string)>} degrees, or '' when not calibrated
      */
     getBearing () {
         return this._readCached('magnetometerBearing', hex => {
@@ -1072,8 +1075,8 @@ class Scratch3jtv2microbit {
 
     /**
      * magnetic force in µT; the micro:bit sends nT
-     * @param {object} args
-     * @returns {Promise<number|string>}
+     * @param {object} args the argument AXIS of the block
+     * @returns {Promise<number|string>} µT, or '' when it cannot be read
      */
     getMagneticForce (args) {
         const axis = Cast.toString(args.AXIS);
@@ -1156,7 +1159,7 @@ class Scratch3jtv2microbit {
 
     /**
      * a pin number from a block argument
-     * @param {*} value
+     * @param {(number|string)} value the argument of the block, such as 0 or "P0"
      * @returns {?number} null for a pin that is not offered
      */
     _pin (value) {
@@ -1169,9 +1172,9 @@ class Scratch3jtv2microbit {
     /**
      * set a pin as analog or digital and as input or output, writing only the masks that change;
      * the masks are read from the micro:bit the first time
-     * @param {number} pin
-     * @param {boolean} analog
-     * @param {boolean} input
+     * @param {number} pin the pin number
+     * @param {boolean} analog true for analog, false for digital
+     * @param {boolean} input true for input, false for output
      * @returns {Promise<boolean>} whether the pin is set
      */
     _configurePin (pin, analog, input) {
@@ -1295,7 +1298,7 @@ class Scratch3jtv2microbit {
 
     /**
      * the event IDs of the event hats in the project
-     * @returns {Set<number>}
+     * @returns {Set<number>} the IDs
      */
     _eventHatIds () {
         const ids = new Set();

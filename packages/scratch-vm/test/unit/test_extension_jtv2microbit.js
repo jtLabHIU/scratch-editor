@@ -80,7 +80,7 @@ tap.test('connect expands the short name, detects V2 and polls the buttons', asy
     const state = {model: MODEL_V2, a: '', b: '', connected: true};
     const {extension, helper, hats} = createExtension(t, deviceHandler(state));
 
-    t.equal(await extension.connect({NAME: ' pogot '}), undefined);
+    t.equal(typeof await extension.connect({NAME: ' pogot '}), 'undefined');
 
     t.match(extension.lastResponse(), /BBC micro:bit \[pogot\] \(V2\)/);
     t.equal(extension.isConnected(), true);
@@ -177,7 +177,7 @@ tap.test('display blocks write LED characteristics', async t => {
     await extension.connect({NAME: 'pogot'});
     extension._stopPolling();
     helper.requests.length = 0;
-    t.equal(await extension.displayText({TEXT: 'Hi'}), undefined);
+    t.equal(typeof await extension.displayText({TEXT: 'Hi'}), 'undefined');
     t.equal(extension.lastResponse(), 'OK');
     await extension.displayText({TEXT: ''});
     await extension.displayMatrix({MATRIX: '1000000000000000000000001'});

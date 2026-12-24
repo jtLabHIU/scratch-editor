@@ -2,9 +2,9 @@
  * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H
  *      scratch3_jtmicrobituart/index.js
  * @module scratch-vm/src/extension/scratch3_jtmicrobituart
- * @version 0.01.261213a
+ * @version 0.1.0+261213a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
- * @license MIT (see 'LICENSE' file)
+ * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
  *
  * The micro:bit runs the jtScratch micro:bit (UART) program (in jtS3H, microbit/jtscratch-uart),
@@ -92,9 +92,9 @@ const MESSAGES = {
 
 /**
  * keep printable ASCII of a text, replacing the other characters with '?'
- * @param {string} text
+ * @param {string} text the text of a block
  * @param {number} [maxLength] how many characters to keep
- * @returns {string}
+ * @returns {string} the text to send to the program
  */
 const printable = function (text, maxLength = MAX_TEXT_LENGTH) {
     let result = '';
@@ -107,8 +107,8 @@ const printable = function (text, maxLength = MAX_TEXT_LENGTH) {
 
 /**
  * frequency (Hz) of a MIDI note number
- * @param {number} note
- * @returns {number}
+ * @param {number} note MIDI note number; 69 is A4
+ * @returns {number} Hz, rounded
  */
 const noteToFrequency = function (note) {
     return Math.round(440 * (2 ** ((note - 69) / 12)));
@@ -116,8 +116,8 @@ const noteToFrequency = function (note) {
 
 /**
  * translate a jtS3H error message into a message for the user
- * @param {string} message
- * @returns {string}
+ * @param {string} message the error from jtS3H
+ * @returns {string} the message for the response reporter
  */
 const describeError = function (message) {
     if (/Characteristic not ready: uart/.test(message || '')) return MESSAGES.noProgram;
@@ -133,13 +133,13 @@ class Scratch3jtmicrobituart {
     constructor (runtime) {
         /**
          * The runtime instantiating this block package.
-         * @type {Runtime}
+         * @type {import('../../engine/runtime')}
          */
         this.runtime = runtime;
 
         /**
          * The portal to the micro:bit
-         * @type {Portal}
+         * @type {import('../jtmicrobit/portal')}
          */
         this._portal = new HelperPortal(this.runtime.ioDevices.helper);
         this._connectionGeneration = this._portal.generation;
@@ -317,7 +317,7 @@ class Scratch3jtmicrobituart {
      * @param {object} [options] how to send it
      * @param {boolean} [options.read] a repeated read, such as a sensor, which the portal does not log
      * @param {?number} [options.timeout] ms
-     * @returns {Promise<{result: boolean, message: string}>}
+     * @returns {Promise<{result: boolean, message: string}>} the reply of the program
      */
     _uartRequest (line, {read = false, timeout = null} = {}) {
         const send = () => (read ? this._portal.uartRead(line, timeout) : this._portal.uart(line, timeout));
@@ -352,7 +352,7 @@ class Scratch3jtmicrobituart {
     /**
      * run a command of the program and record its result
      * @param {string} line command and arguments
-     * @param {?number} timeout
+     * @param {?number} timeout ms
      * @returns {Promise<string>} the message for the response reporter
      */
     _command (line, timeout = LONG_TIMEOUT) {
@@ -367,9 +367,9 @@ class Scratch3jtmicrobituart {
     /**
      * ask the program for a value, at most once a frame for the same question
      * @param {string} line command and arguments
-     * @param {function(string): (number|string|boolean)} decode
+     * @param {function(string): (number|string|boolean)} decode the reply to the value
      * @param {(number|string|boolean)} fallback value while not connected or on an error
-     * @returns {(number|string|boolean)|Promise<(number|string|boolean)>}
+     * @returns {(number|string|boolean)|Promise<(number|string|boolean)>} the value, or a promise of it
      */
     _query (line, decode, fallback) {
         if (!this._ready()) return fallback;
@@ -491,7 +491,7 @@ class Scratch3jtmicrobituart {
     /**
      * the fields of the hats of this extension in the project
      * @param {string} opcode without the extension ID
-     * @param {string} field
+     * @param {string} field the name of the field, or '' for a hat without one
      * @returns {Set<string>} field values; '' for a hat without the field
      */
     _hatFields (opcode, field) {
@@ -605,7 +605,7 @@ class Scratch3jtmicrobituart {
 
     /**
      * a position from block arguments
-     * @param {object} args
+     * @param {object} args the arguments X and Y of the block
      * @returns {?string} "x y", or null outside the 5 x 5 matrix
      */
     _position (args) {
@@ -616,8 +616,8 @@ class Scratch3jtmicrobituart {
 
     /**
      * a pin number from a block argument
-     * @param {*} value
-     * @param {number[]} allowed
+     * @param {(number|string)} value the argument of the block, such as 0 or "P0"
+     * @param {number[]} allowed the pins that the block can use
      * @returns {?number} null for a pin that is not allowed
      */
     _pin (value, allowed) {

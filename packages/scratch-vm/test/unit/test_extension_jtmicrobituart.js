@@ -49,7 +49,8 @@ const createExtension = (t, state, targets = []) => {
     const runtime = {
         ioDevices: {helper},
         targets,
-        startHats: (opcode, fields) => hats.push([opcode, fields])
+        // A hat without fields, such as the logo, is recorded by its opcode alone.
+        startHats: (opcode, fields) => hats.push(fields ? [opcode, fields] : [opcode])
     };
     const extension = new Extension(runtime);
     t.teardown(() => extension._resetDevice());
@@ -101,7 +102,7 @@ tap.test('connect checks the program, detects the version and polls events', asy
         ['jtmicrobituart_whenButtonPressed', {BUTTON: 'any'}],
         ['jtmicrobituart_whenGesture', {GESTURE: 'shake'}],
         ['jtmicrobituart_whenPinTouched', {PIN: '1'}],
-        ['jtmicrobituart_whenLogoTouched', undefined]
+        ['jtmicrobituart_whenLogoTouched']
     ]);
     state.connected = false;
     await wait(1200);
