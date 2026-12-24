@@ -21,7 +21,8 @@ const Cast = require('../../util/cast');
 const {
     blockIconURI, menuIconURI, CONNECT_TIMEOUT, FRAME_INTERVAL, STATUS_INTERVAL, ICONS, ARROWS,
     isLinkUp, menuItems, decodeVersion, deviceName
-} = require('./common');
+} = require('../jtmicrobit/common');
+const HelperPortal = require('../jtmicrobit/portal-helper');
 
 const CALIBRATION_TIMEOUT = 180000;
 /**
@@ -72,7 +73,6 @@ const GESTURES = [
 const PINS = [0, 1, 2, 8, 12, 13, 14, 15, 16];
 
 const MESSAGES = {
-    helperFailed: 'jtS3Hとの通信に失敗しました。jtS3Hが起動しているか確認してください。',
     notConnected: 'micro:bitに接続していません。',
     // A V1 hangs when it calibrates while connected, so it is calibrated before connecting.
     v1Calibration: 'micro:bit V1はBluetoothからコンパスを校正できません。' +
@@ -218,11 +218,11 @@ class Scratch3jtv2microbit {
         this.runtime = runtime;
 
         /**
-         * The client to jtS3Helper
-         * @type {Helper}
+         * The portal to the micro:bit
+         * @type {Portal}
          */
-        this._client = this.runtime.ioDevices.helper;
-        this._connectionGeneration = this._client.connectionGeneration;
+        this._portal = new HelperPortal(this.runtime.ioDevices.helper);
+        this._connectionGeneration = this._portal.generation;
 
         /** last message shown by the response reporter */
         this._lastMessage = '';
@@ -674,26 +674,12 @@ class Scratch3jtv2microbit {
         };
     }
 
-    // Forget the device when the helper WebSocket reconnects: jtS3H disconnects it then.
+    // Forget the device when the portal loses its connections, such as when the helper WebSocket reconnects.
     _syncConnection () {
-        if (this._connectionGeneration !== this._client.connectionGeneration) {
-            this._connectionGeneration = this._client.connectionGeneration;
+        if (this._connectionGeneration !== this._portal.generation) {
+            this._connectionGeneration = this._portal.generation;
             this._resetDevice();
         }
-    }
-
-    /**
-     * send a micro:bit request to jtS3H
-     * @param {string} command
-     * @param {?number} timeout
-     * @returns {Promise<{result: boolean, message: string}>}
-     */
-    _request (command, timeout = null) {
-        return Promise.resolve(this._client.request(command, 'microbit', 'sync', timeout))
-            .then(response => {
-                if (!response) return {result: false, message: MESSAGES.helperFailed};
-                return {result: Boolean(response.result), message: String(response.message)};
-            });
     }
 
     // Record a failed response for the response reporter and return it.
@@ -713,19 +699,19 @@ class Scratch3jtv2microbit {
         this._syncConnection();
         const name = deviceName(Cast.toString(args.NAME));
         const generation = this._connectionGeneration;
-        return this._request('disconnect')
+        return this._portal.disconnect()
             .then(() => {
                 this._resetDevice();
-                return this._request(`connect ${name}`, CONNECT_TIMEOUT);
+                return this._portal.connect(name, CONNECT_TIMEOUT);
             })
             .then(response => {
-                if (generation !== this._client.connectionGeneration) {
-                    return this._fail({message: MESSAGES.helperFailed});
+                if (generation !== this._portal.generation) {
+                    return this._fail({message: this._portal.failedMessage});
                 }
                 if (!response.result) return this._fail(response);
                 this._connected = true;
                 this._name = name;
-                return this._request('read modelNumberString').then(model => {
+                return this._portal.read('modelNumberString').then(model => {
                     this._version = decodeVersion(model);
                     this._lastMessage = `${name} (${this._version || 'unknown'}) に接続しました。`;
                     this._startPolling(generation);
@@ -736,7 +722,7 @@ class Scratch3jtv2microbit {
 
     disconnect () {
         this._syncConnection();
-        return this._request('disconnect').then(response => {
+        return this._portal.disconnect().then(response => {
             this._resetDevice();
             this._lastMessage = response.result ? 'micro:bitとの接続を切りました。' : describeError(response.message);
             return this._lastMessage;
@@ -763,23 +749,23 @@ class Scratch3jtv2microbit {
         let lastStatus = 0;
         const poll = () => {
             this._pollTimer = null;
-            if (!this._connected || generation !== this._client.connectionGeneration) return;
+            if (!this._connected || generation !== this._portal.generation) return;
             const checkStatus = Date.now() - lastStatus >= STATUS_INTERVAL;
             if (checkStatus) this._gestureHats = this._hasHats('jtv2microbit_whenGesture');
             const requests = [
-                this._request(`notified ${BUTTONS.A}`),
-                this._request(`notified ${BUTTONS.B}`),
-                this._eventIds.size ? this._request('notified microbitEvent') : null,
+                this._portal.notified(BUTTONS.A),
+                this._portal.notified(BUTTONS.B),
+                this._eventIds.size ? this._portal.notified('microbitEvent') : null,
                 // quiet: polling must not overwrite the response of other blocks
                 this._gestureHats ? this._readAccelerometer(true) : null
             ];
             if (checkStatus) {
                 lastStatus = Date.now();
-                requests.push(this._request('status'));
+                requests.push(this._portal.status());
                 requests.push(this._requestEvents());
             }
             Promise.all(requests).then(([a, b, events, , status]) => {
-                if (!this._connected || generation !== this._client.connectionGeneration) return;
+                if (!this._connected || generation !== this._portal.generation) return;
                 const previous = Object.assign({}, this._buttons);
                 if (a.result && a.message) this._buttons.A = parseInt(a.message.slice(0, 2), 16) || 0;
                 if (b.result && b.message) this._buttons.B = parseInt(b.message.slice(0, 2), 16) || 0;
@@ -859,7 +845,7 @@ class Scratch3jtv2microbit {
     // Write a value to the connected micro:bit and record the result.
     _write (characteristic, hex) {
         if (!this._ready()) return Promise.resolve(this._lastMessage);
-        return this._request(`write ${characteristic} ${hex}`).then(response => {
+        return this._portal.write(characteristic, hex).then(response => {
             if (!response.result) return this._fail(response);
             this._lastMessage = response.message;
             return this._lastMessage;
@@ -883,7 +869,7 @@ class Scratch3jtv2microbit {
         const cache = this._cache[characteristic] || (this._cache[characteristic] = {value: fallback, time: 0});
         if (cache.pending) return cache.pending;
         if (Date.now() - cache.time < FRAME_INTERVAL) return cache.value;
-        cache.pending = this._request(`read ${characteristic}`).then(response => {
+        cache.pending = this._portal.read(characteristic).then(response => {
             let value = fallback;
             if (response.result) {
                 value = decode(response.message);
@@ -950,7 +936,7 @@ class Scratch3jtv2microbit {
         if (!this._ready()) return Promise.resolve(this._lastMessage);
         const position = this._position(args);
         if (!position) return Promise.resolve(this._lastMessage);
-        return this._request('read ledMatrixState').then(response => {
+        return this._portal.read('ledMatrixState').then(response => {
             if (!response.result) return this._fail(response);
             const rows = [];
             for (let row = 0; row < 5; row++) rows.push(parseInt(response.message.substr(row * 2, 2), 16) || 0);
@@ -976,7 +962,7 @@ class Scratch3jtv2microbit {
         if (!this._ready()) return false;
         const position = this._position(args);
         if (!position) return false;
-        return this._request('read ledMatrixState').then(response => {
+        return this._portal.read('ledMatrixState').then(response => {
             if (!response.result) {
                 this._fail(response);
                 return false;
@@ -1110,7 +1096,7 @@ class Scratch3jtv2microbit {
      */
     isCompassCalibrated () {
         if (!this._ready()) return Promise.resolve(false);
-        const read = remaining => this._request('read magnetometerBearing').then(response => {
+        const read = remaining => this._portal.read('magnetometerBearing').then(response => {
             if (!response.result) {
                 this._fail(response);
                 return false;
@@ -1140,13 +1126,13 @@ class Scratch3jtv2microbit {
             return Promise.resolve(this._lastMessage);
         }
         const generation = this._connectionGeneration;
-        return this._request('forget magnetometerCalibration')
-            .then(() => this._request('write magnetometerCalibration 01'))
+        return this._portal.forget('magnetometerCalibration')
+            .then(() => this._portal.write('magnetometerCalibration', '01'))
             .then(response => {
                 if (!response.result) return this._fail(response);
                 const deadline = Date.now() + CALIBRATION_TIMEOUT;
-                const wait = () => this._request('notified magnetometerCalibration').then(result => {
-                    if (!this._connected || generation !== this._client.connectionGeneration) {
+                const wait = () => this._portal.notified('magnetometerCalibration').then(result => {
+                    if (!this._connected || generation !== this._portal.generation) {
                         this._lastMessage = 'micro:bitとの接続が切れました。';
                         return this._lastMessage;
                     }
@@ -1191,7 +1177,7 @@ class Scratch3jtv2microbit {
     _configurePin (pin, analog, input) {
         const pins = this._pins;
         const load = (pins.ad === null || pins.io === null) ?
-            Promise.all([this._request('read pinAdConfiguration'), this._request('read pinIoConfiguration')])
+            Promise.all([this._portal.read('pinAdConfiguration'), this._portal.read('pinIoConfiguration')])
                 .then(([ad, io]) => {
                     if (!ad.result) return this._fail(ad);
                     if (!io.result) return this._fail(io);
@@ -1207,7 +1193,7 @@ class Scratch3jtv2microbit {
         const update = (name, characteristic, on) => {
             const value = on ? (pins[name] | bit) : (pins[name] & ~bit);
             if (value === pins[name]) return Promise.resolve(true);
-            return this._request(`write ${characteristic} ${uintToHex(value, size)}`).then(response => {
+            return this._portal.write(characteristic, uintToHex(value, size)).then(response => {
                 if (!response.result) {
                     this._fail(response);
                     return false;
@@ -1230,7 +1216,7 @@ class Scratch3jtv2microbit {
         if (pin === null) return Promise.resolve('');
         return this._configurePin(pin, analog, true).then(configured => {
             if (!configured) return '';
-            return this._request('read pinData').then(response => {
+            return this._portal.read('pinData').then(response => {
                 if (!response.result) {
                     this._fail(response);
                     return '';
@@ -1339,7 +1325,7 @@ class Scratch3jtv2microbit {
         const next = () => {
             if (added.length === 0) return Promise.resolve(null);
             const id = added.shift();
-            return this._request(`write clientRequirements ${uintToHex(id, 2)}${uintToHex(0, 2)}`).then(response => {
+            return this._portal.write('clientRequirements', `${uintToHex(id, 2)}${uintToHex(0, 2)}`).then(response => {
                 if (!response.result) {
                     this._fail(response);
                     return null;

@@ -275,7 +275,7 @@ tap.test('a V1 gets one command at a time with a pause, a V2 gets them at once',
 
 tap.test('commands waiting for a V1 are dropped on a disconnect', async t => {
     const {extension, helper} = await connected(t, {model: MODEL_V1});
-    await extension._queue.tail; // the pause after the "hi" of the connection
+    await extension._queue.idle(); // the pause after the "hi" of the connection
     slowReplies(helper);
     const values = Promise.all([extension.getTemperature(), extension.getRotation({ROTATION: 'pitch'})]);
     await wait(5);

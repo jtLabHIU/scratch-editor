@@ -24,7 +24,9 @@ const Cast = require('../../util/cast');
 const {
     blockIconURI, menuIconURI, CONNECT_TIMEOUT, FRAME_INTERVAL, STATUS_INTERVAL, ICONS, ARROWS,
     isLinkUp, menuItems, decodeVersion, deviceName
-} = require('../scratch3_jtv2microbit/common');
+} = require('../jtmicrobit/common');
+const HelperPortal = require('../jtmicrobit/portal-helper');
+const CommandQueue = require('../jtmicrobit/command-queue');
 
 const EXTENSION_ID = 'jtmicrobituart';
 /** the program answers "hi" with this, followed by its version */
@@ -81,7 +83,6 @@ const ANALOG_PINS = [0, 1, 2, 3, 4, 10];
 const TOUCH_PINS = [0, 1, 2];
 
 const MESSAGES = {
-    helperFailed: 'jtS3Hとの通信に失敗しました。jtS3Hが起動しているか確認してください。',
     notConnected: 'micro:bitに接続していません。',
     noProgram: 'micro:bit (UART)のプログラムが書き込まれていません。' +
         'jtS3Hの microbit/jtscratch-uart のプログラムをMakeCodeでhexにして書き込んでください。',
@@ -137,11 +138,14 @@ class Scratch3jtmicrobituart {
         this.runtime = runtime;
 
         /**
-         * The client to jtS3Helper
-         * @type {Helper}
+         * The portal to the micro:bit
+         * @type {Portal}
          */
-        this._client = this.runtime.ioDevices.helper;
-        this._connectionGeneration = this._client.connectionGeneration;
+        this._portal = new HelperPortal(this.runtime.ioDevices.helper);
+        this._connectionGeneration = this._portal.generation;
+
+        /** V1: the commands to the micro:bit, one at a time with a pause; cleared on a disconnect */
+        this._queue = new CommandQueue({pause: COMMAND_PAUSE_V1});
 
         /** last message shown by the response reporter */
         this._lastMessage = '';
@@ -176,8 +180,7 @@ class Scratch3jtmicrobituart {
         this._stateLine = null;
         /** V1: the last state of the buttons, the gesture and the touch pins, or null */
         this._state = null;
-        /** V1: the end of the commands sent so far; replaced here so that waiting ones are dropped */
-        this._queue = {tail: Promise.resolve()};
+        this._queue.clear();
     }
 
     /**
@@ -299,44 +302,27 @@ class Scratch3jtmicrobituart {
         };
     }
 
-    // Forget the device when the helper WebSocket reconnects: jtS3H disconnects it then.
+    // Forget the device when the portal loses its connections, such as when the helper WebSocket reconnects.
     _syncConnection () {
-        if (this._connectionGeneration !== this._client.connectionGeneration) {
-            this._connectionGeneration = this._client.connectionGeneration;
+        if (this._connectionGeneration !== this._portal.generation) {
+            this._connectionGeneration = this._portal.generation;
             this._resetDevice();
         }
     }
 
     /**
-     * send a micro:bit request to jtS3H
-     * @param {string} request
-     * @param {?number} timeout
-     * @returns {Promise<{result: boolean, message: string}>}
-     */
-    _request (request, timeout = null) {
-        return Promise.resolve(this._client.request(request, 'microbit', 'sync', timeout))
-            .then(response => {
-                if (!response) return {result: false, message: MESSAGES.helperFailed};
-                return {result: Boolean(response.result), message: String(response.message)};
-            });
-    }
-
-    /**
      * send a command to the program; unless the micro:bit is known to be a V2, wait until the
      * commands before it are answered and for a pause
-     * @param {string} request 'uart ...' or 'uartread ...'
-     * @param {?number} timeout
+     * @param {string} line command and arguments
+     * @param {object} [options] how to send it
+     * @param {boolean} [options.read] a repeated read, such as a sensor, which the portal does not log
+     * @param {?number} [options.timeout] ms
      * @returns {Promise<{result: boolean, message: string}>}
      */
-    _uartRequest (request, timeout = null) {
-        if (this._version === 'V2') return this._request(request, timeout);
-        const queue = this._queue;
-        const reply = queue.tail.then(() => {
-            if (queue !== this._queue) return {result: false, message: MESSAGES.notConnected};
-            return this._request(request, timeout);
-        });
-        queue.tail = reply.then(() => new Promise(resolve => setTimeout(resolve, COMMAND_PAUSE_V1)));
-        return reply;
+    _uartRequest (line, {read = false, timeout = null} = {}) {
+        const send = () => (read ? this._portal.uartRead(line, timeout) : this._portal.uart(line, timeout));
+        if (this._version === 'V2') return send();
+        return this._queue.run(send, {result: false, message: MESSAGES.notConnected});
     }
 
     // Record a failed response for the response reporter and return it.
@@ -371,7 +357,7 @@ class Scratch3jtmicrobituart {
      */
     _command (line, timeout = LONG_TIMEOUT) {
         if (!this._ready()) return Promise.resolve(this._lastMessage);
-        return this._uartRequest(`uart ${line}`, timeout).then(response => {
+        return this._uartRequest(line, {timeout}).then(response => {
             if (!response.result) return this._fail(response);
             this._lastMessage = 'OK';
             return this._lastMessage;
@@ -390,7 +376,7 @@ class Scratch3jtmicrobituart {
         const cache = this._cache[line] || (this._cache[line] = {value: fallback, time: 0});
         if (cache.pending) return cache.pending;
         if (Date.now() - cache.time < FRAME_INTERVAL) return cache.value;
-        cache.pending = this._uartRequest(`uartread ${line}`).then(response => {
+        cache.pending = this._uartRequest(line, {read: true}).then(response => {
             let value = fallback;
             if (response.result) value = decode(response.message);
             else this._fail(response);
@@ -417,28 +403,28 @@ class Scratch3jtmicrobituart {
         this._syncConnection();
         const name = deviceName(Cast.toString(args.NAME));
         const generation = this._connectionGeneration;
-        return this._request('disconnect')
+        return this._portal.disconnect()
             .then(() => {
                 this._resetDevice();
-                return this._request(`connect ${name}`, CONNECT_TIMEOUT);
+                return this._portal.connect(name, CONNECT_TIMEOUT);
             })
             .then(response => {
-                if (generation !== this._client.connectionGeneration) {
-                    return this._fail({message: MESSAGES.helperFailed});
+                if (generation !== this._portal.generation) {
+                    return this._fail({message: this._portal.failedMessage});
                 }
                 if (!response.result) return this._fail(response);
-                return this._uartRequest('uart hi').then(hello => {
+                return this._uartRequest('hi').then(hello => {
                     if (!hello.result || !hello.message.startsWith(PROGRAM_NAME)) {
                         this._fail(hello.result ? {message: MESSAGES.noProgram} : hello);
                         const reason = this._lastMessage;
-                        return this._request('disconnect').then(() => {
+                        return this._portal.disconnect().then(() => {
                             this._lastMessage = reason;
                             return reason;
                         });
                     }
                     this._connected = true;
                     this._name = name;
-                    return this._request('read modelNumberString').then(model => {
+                    return this._portal.read('modelNumberString').then(model => {
                         this._version = decodeVersion(model);
                         this._lastMessage = `${name} (${this._version || 'unknown'}) に接続しました。`;
                         this._startPolling(generation);
@@ -450,7 +436,7 @@ class Scratch3jtmicrobituart {
 
     disconnect () {
         this._syncConnection();
-        return this._request('disconnect').then(response => {
+        return this._portal.disconnect().then(response => {
             this._resetDevice();
             this._lastMessage = response.result ? 'micro:bitとの接続を切りました。' : describeError(response.message);
             return this._lastMessage;
@@ -476,15 +462,15 @@ class Scratch3jtmicrobituart {
         let lastStatus = 0;
         const poll = () => {
             this._pollTimer = null;
-            if (!this._connected || generation !== this._client.connectionGeneration) return;
-            const requests = [this._version === 'V1' ? this._pollState() : this._request('uartevents')];
+            if (!this._connected || generation !== this._portal.generation) return;
+            const requests = [this._version === 'V1' ? this._pollState() : this._portal.uartEvents()];
             if (Date.now() - lastStatus >= STATUS_INTERVAL) {
                 lastStatus = Date.now();
-                requests.push(this._request('status'));
+                requests.push(this._portal.status());
                 requests.push(this._watchEvents());
             }
             Promise.all(requests).then(([events, status]) => {
-                if (!this._connected || generation !== this._client.connectionGeneration) return;
+                if (!this._connected || generation !== this._portal.generation) return;
                 if (events && events.result) this._startEventHats(events.message);
                 if (status && status.result && !isLinkUp(status.message)) {
                     this._resetDevice();
@@ -540,7 +526,7 @@ class Scratch3jtmicrobituart {
         }
         if (this._version === 'V2' && this._hatFields('whenLogoTouched', '').size) lines.push('lw');
         const added = lines.filter(line => !this._watched.has(line));
-        return Promise.all(added.map(line => this._uartRequest(`uart ${line}`).then(response => {
+        return Promise.all(added.map(line => this._uartRequest(line).then(response => {
             if (response.result) this._watched.add(line);
             else this._fail(response);
         }))).then(() => null);
@@ -554,7 +540,7 @@ class Scratch3jtmicrobituart {
     _pollState () {
         const line = this._stateLine;
         if (!line) return Promise.resolve(null);
-        return this._uartRequest(`uartread ${line}`).then(response => {
+        return this._uartRequest(line, {read: true}).then(response => {
             if (!response.result || line !== this._stateLine) return null;
             const [buttons = '', gesture = ''] = response.message.split(' ');
             const state = {

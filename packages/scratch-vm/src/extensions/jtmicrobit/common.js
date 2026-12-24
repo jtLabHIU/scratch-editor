@@ -1,9 +1,13 @@
 /**
  * @file things shared by the micro:bit (GATT) and micro:bit (UART) extensions
- *      scratch3_jtv2microbit/common.js
- * @module scratch-vm/src/extension/scratch3_jtv2microbit/common
- * @license MIT (see 'LICENSE' file)
+ *      jtmicrobit/common.js
+ * @module scratch-vm/src/extension/jtmicrobit/common
+ * @license MIT
  * @copyright (C) 2020-2026 jtLab, Hokkaido Information University
+ *
+ * The jtmicrobit folder is not an extension: it holds the parts that the micro:bit (GATT)
+ * extension (scratch3_jtv2microbit) and the micro:bit (UART) extension (scratch3_jtmicrobituart)
+ * share, such as the portals to the micro:bit and the command queue.
  */
 
 /**
@@ -119,7 +123,7 @@ const decodeVersion = function (response) {
 
 /**
  * the full advertisement name from a block argument such as "pogot"
- * @param {string} id
+ * @param {string} id the five-letter name, or the full advertisement name
  * @returns {string} for example "BBC micro:bit [pogot]"
  */
 const deviceName = function (id) {

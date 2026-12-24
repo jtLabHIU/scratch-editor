@@ -600,7 +600,7 @@ tap.test('event hats ask for their events and start for the queued ones', async 
         return {result: true, message: queued};
     }};
     const handler = deviceHandler({model: MODEL_V2, a: '', b: '', connected: true}, overrides);
-    extension._client.request = message => {
+    helper.request = message => {
         helper.requests.push({message});
         return Promise.resolve(handler(message));
     };
@@ -645,7 +645,7 @@ tap.test('event hats ask for one event per write and ask again for the rest afte
         (id >> 8).toString(16).padStart(2, '0')}0000`;
     let failing = requirement(9004);
     const handler = deviceHandler({model: MODEL_V2, a: '', b: '', connected: true});
-    extension._client.request = message => {
+    helper.request = message => {
         helper.requests.push({message});
         if (message === failing) {
             return Promise.resolve({result: false, message: 'Write timed out: clientRequirements'});
