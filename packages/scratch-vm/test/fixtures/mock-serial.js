@@ -84,7 +84,7 @@ class MockPort extends EventTarget {
     _run (command) {
         if (command === 'hi') return this.program;
         if (command === 'dn') return this.name;
-        return {tm: '25', ll: '120', tc: '1'}[command] || '';
+        return {tm: '25', ll: '120', tc: '1', hd: '6', mf: '37.672'}[command] || '';
     }
 
     // An error such as an overrun: the port offers a new stream.

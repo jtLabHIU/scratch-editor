@@ -19,8 +19,8 @@
  *
  * On a USB cable (Web Serial, without jtS3H), the micro:bit runs the user's own program with the
  * jtScratch extension of MakeCode (pxt-jtscratch), which also exchanges messages with the user's program.
- * Without Bluetooth, a V1 has the memory for the events, the light sensor, the pin touches and the long
- * texts, but it still gets one command at a time.
+ * Without Bluetooth, a V1 has the memory for the events, the light sensor, the compass, the pin
+ * touches and the long texts, but it still gets one command at a time.
  */
 
 const ArgumentType = require('../../extension-support/argument-type');
@@ -912,18 +912,18 @@ class Scratch3jtmicrobituart {
     }
 
     getBearing () {
-        if (!this._readyV2()) return '';
+        if (!this._readyV2(true)) return '';
         return this._number('hd');
     }
 
     getMagneticForce (args) {
-        if (!this._readyV2()) return '';
+        if (!this._readyV2(true)) return '';
         const axis = Cast.toString(args.AXIS);
         return ['x', 'y', 'z', 's'].includes(axis) ? this._number(`mf ${axis}`) : '';
     }
 
     calibrateCompass () {
-        if (!this._readyV2()) return Promise.resolve(this._lastMessage);
+        if (!this._readyV2(true)) return Promise.resolve(this._lastMessage);
         return this._command('cc');
     }
 

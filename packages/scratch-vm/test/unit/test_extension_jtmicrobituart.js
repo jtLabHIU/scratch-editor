@@ -369,7 +369,7 @@ tap.test('messages need a USB cable', async t => {
     t.same(sent(helper), []);
 });
 
-tap.test('a V1 on a USB cable has events, the light sensor, touches and long texts', async t => {
+tap.test('a V1 on a USB cable has events, the light sensor, the compass, touches and long texts', async t => {
     const blocks = {
         a: {opcode: 'jtmicrobituart_whenPinTouched', fields: {PIN: {value: '2'}}},
         b: {opcode: 'jtmicrobituart_whenLogoTouched', fields: {}}
@@ -380,6 +380,10 @@ tap.test('a V1 on a USB cable has events, the light sensor, touches and long tex
     t.equal(extension.getVersion(), 'V1');
     t.equal(await extension.getLightLevel(), 120);
     t.equal(await extension.isPinTouched({PIN: '0'}), true);
+    await extension.calibrateCompass();
+    t.ok(port.ran.includes('cc'));
+    t.equal(await extension.getBearing(), 6);
+    t.equal(await extension.getMagneticForce({AXIS: 'z'}), 37.672);
     await extension.displayText({TEXT: 'x'.repeat(60)});
     t.ok(port.ran.includes(`t ${'x'.repeat(50)}`));
     t.equal(extension.getSoundLevel(), '');
