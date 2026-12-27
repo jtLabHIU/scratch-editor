@@ -1,6 +1,7 @@
 const tap = require('tap');
 const SerialPortal = require('../../src/extensions/jtmicrobit/portal-serial');
 const UartLines = require('../../src/extensions/jtmicrobit/uart-lines');
+const {addCheck, removeCheck} = UartLines;
 const {MockPort, createSerial} = require('../fixtures/mock-serial');
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -30,7 +31,7 @@ tap.test('the only micro:bit allowed before is used without asking', async t => 
     const serial = createSerial({allowed: [port, new MockPort({vendor: 0x2341})]});
     const portal = new SerialPortal(serial, FAST);
     const response = await portal.connect('');
-    t.same(JSON.parse(response.message), {name: 'zetit', version: 'V2', program: 'jtScratch-uart 3 V2'});
+    t.same(JSON.parse(response.message), {name: 'zetit', version: 'V2', program: 'jtScratch-uart 4 V2'});
     t.equal(serial.requests.length, 0);
     t.equal(port.options.baudRate, 115200);
     t.same(JSON.parse((await portal.status()).message), {connected: true, name: 'zetit'});
@@ -42,7 +43,7 @@ tap.test('the only micro:bit allowed before is used without asking', async t => 
 });
 
 tap.test('the user chooses at the first time, and when several are allowed', async t => {
-    const port = new MockPort({program: 'jtScratch-uart 3 V1'});
+    const port = new MockPort({program: 'jtScratch-uart 4 V1'});
     const serial = createSerial({choice: port});
     const portal = new SerialPortal(serial, FAST);
     t.equal(JSON.parse((await portal.connect('')).message).version, 'V1');
@@ -93,7 +94,8 @@ tap.test('the reasons of a failed connection', async t => {
         [{allowed: [new MockPort({busy: true})]}, /MakeCode/],
         [{allowed: [new MockPort({program: null})]}, /返事がありません/],
         [{allowed: [new MockPort({program: 'something else'})]}, /返事がありません/],
-        [{allowed: [new MockPort({program: 'jtScratch-uart 2'})]}, /古い/]
+        [{allowed: [new MockPort({program: 'jtScratch-uart 2'})]}, /古い/],
+        [{allowed: [new MockPort({program: 'jtScratch-uart 3 V1'})]}, /古い/]
     ];
     for (const [options, pattern] of cases) {
         const response = await new SerialPortal(createSerial(options), FAST).connect('');
@@ -133,11 +135,12 @@ tap.test('replies go to their commands, whatever the order and the cuts', async 
     const bad = portal.uart('dw 17 1');
     await wait(5);
     const id = command => port.received.find(line => line.endsWith(command)).split(' ')[0];
-    port.send(`log 5\n${id('tm')} 2`);
-    port.send(`7\r\n\x00\xff${id('dw 17 1')} ?bad pin\nvalue: 3\n`);
+    const temperature = addCheck(`${id('tm')} 27`);
+    port.send(`log 5\n${temperature.slice(0, 8)}`);
+    port.send(`${temperature.slice(8)}\r\n\x00\xff${addCheck(`${id('dw 17 1')} ?bad pin`)}\nvalue: 3\n`);
     t.same(await quick, {result: true, message: '27'});
     t.same(await bad, {result: false, message: 'bad pin'});
-    port.send(`${id('t hello')} \n`);
+    port.sendLines(`${id('t hello')} `);
     t.same(await slow, {result: true, message: ''});
     await portal.disconnect();
 });
@@ -169,12 +172,13 @@ tap.test('a command without any reply fails after its timeout', async t => {
 
 tap.test('events are kept until they are taken, up to the latest 64', async t => {
     const {portal, port} = await connected();
-    port.send('!b A\n!m hello wor');
-    port.send('ld\n');
+    const message = addCheck('!m hello world');
+    port.send(`${addCheck('!b A')}\n${message.slice(0, 12)}`);
+    port.send(`${message.slice(12)}\n`);
     await wait(5);
     t.same(JSON.parse((await portal.uartEvents()).message), ['b A', 'm hello world']);
     t.same(JSON.parse((await portal.uartEvents()).message), []);
-    for (let index = 0; index < 70; index++) port.send(`!m ${index}\n`);
+    for (let index = 0; index < 70; index++) port.sendLines(`!m ${index}`);
     await wait(5);
     const events = JSON.parse((await portal.uartEvents()).message);
     t.equal(events.length, 64);
@@ -188,13 +192,15 @@ tap.test('a restart fails the commands in progress but not the reads', async t =
     const command = portal.uart('t hello');
     const read = portal.uartRead('tm');
     await wait(5);
-    port.send('\x00!s jtScratch-uart 3 V2\n');
+    port.ran = [];
+    port.send('\x00!s jtScratch-uart 4 V2\n');
     const response = await command;
     t.equal(response.result, false);
     t.match(response.message, /restarted/);
     port.reply = null;
     t.same(await read, {result: true, message: '25'});
-    t.same(JSON.parse((await portal.uartEvents()).message), ['s jtScratch-uart 3 V2']);
+    t.same(JSON.parse((await portal.uartEvents()).message), ['s jtScratch-uart 4 V2']);
+    t.ok(port.ran.includes('hi'), 'the program is told to use the check again');
     await portal.disconnect();
 });
 
@@ -230,7 +236,7 @@ tap.test('lines that do not fit the program are refused', async t => {
     const lines = new UartLines(text => sent.push(text));
     t.match((await lines.request('c\nc')).message, /one line/);
     t.match((await lines.request('t あ')).message, /ASCII/);
-    t.match((await lines.request(`t ${'a'.repeat(54)}`)).message, /61 bytes/);
+    t.match((await lines.request(`t ${'a'.repeat(51)}`)).message, /61 bytes/);
     t.same(sent, []);
     const longest = lines.request(`t ${'a'.repeat(50)}`);
     t.equal(sent.length, 1);
@@ -246,7 +252,7 @@ tap.test('the IDs have four digits and start over after 9999', t => {
     lines._nextID = 9999;
     lines.request('tm');
     lines.request('tm');
-    t.same(sent, ['9999 tm\n', '1000 tm\n']);
+    t.same(sent.map(line => removeCheck(line.trim())), ['9999 tm', '1000 tm']);
     lines.close('closed');
     t.end();
 });
@@ -255,7 +261,47 @@ tap.test('text without a newline does not pile up', t => {
     const lines = new UartLines(() => {});
     for (let index = 0; index < 100; index++) lines.receive('x'.repeat(100));
     t.ok(lines._text.length <= 512);
-    lines.receive('\n!l\n');
+    lines.receive(`\n${addCheck('!l')}\n`);
     t.same(lines.takeEvents(), ['l']);
     t.end();
+});
+
+tap.test('the check tells every line that lost characters', t => {
+    // The same values as those of pxt-jtscratch, checked on a micro:bit.
+    t.equal(addCheck('5001 tm'), '5001*p= tm');
+    t.equal(addCheck('!l'), '!l*Pq');
+    const lines = ['5001 tc 0', '5002 o 1 1', '1234 ', '4321 t ^^^^ ~~~~', '!b A', '!l', '!m hello*ab world'];
+    for (const line of lines) {
+        const whole = addCheck(line);
+        t.equal(removeCheck(whole), line);
+        for (let from = 0; from < whole.length; from++) {
+            for (let count = 1; count <= 3; count++) {
+                const damaged = removeCheck(whole.slice(0, from) + whole.slice(from + count));
+                if (damaged !== null && damaged !== line) t.fail(`${whole} was read as ${damaged}`);
+            }
+        }
+    }
+    t.equal(removeCheck('5001 25'), null);
+    t.equal(removeCheck(''), null);
+    t.end();
+});
+
+tap.test('a damaged command does not run, and a damaged reply is not taken', async t => {
+    const {portal, port} = await connected();
+    port.ran = [];
+    let count = 0;
+    // "tc 0" without its first letter would be "c 0", which clears the display.
+    port.damage = line => (count++ < 2 ? line.replace(' tc', ' c') : line);
+    t.same(await portal.uartRead('tc 0'), {result: true, message: '1'});
+    t.same(port.ran, ['tc 0']);
+    port.damage = line => line;
+    port.reply = () => false;
+    const read = portal.uartRead('tm');
+    await wait(5);
+    const reply = addCheck(`${port.received.at(-1).split(' ')[0]} 25`);
+    port.send(`${reply.slice(0, -1)}\n${reply.replace('*', '')}\n!b A\n`);
+    port.reply = null;
+    t.same(await read, {result: true, message: '25'});
+    t.same(JSON.parse((await portal.uartEvents()).message), [], 'an event without a check is ignored');
+    await portal.disconnect();
 });

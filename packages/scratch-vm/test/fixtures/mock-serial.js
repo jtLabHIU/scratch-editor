@@ -1,9 +1,11 @@
+const {addCheck, removeCheck} = require('../../src/extensions/jtmicrobit/uart-lines');
+
 /*
  * A port stand-in with the streams of Web Serial and a micro:bit behind it. The micro:bit runs a
  * command once for each ID, like pxt-jtscratch, and records what it ran.
  */
 class MockPort extends EventTarget {
-    constructor ({name = 'zetit', program = 'jtScratch-uart 3 V2', vendor = 0x0d28, busy = false} = {}) {
+    constructor ({name = 'zetit', program = 'jtScratch-uart 4 V2', vendor = 0x0d28, busy = false} = {}) {
         super();
         Object.assign(this, {name, program, vendor, busy});
         this.connected = true;
@@ -14,6 +16,8 @@ class MockPort extends EventTarget {
         this.ran = [];
         // Return false to lose the reply, or a string to change it.
         this.reply = null;
+        // Change a line on its way to the micro:bit, such as to lose a character.
+        this.damage = line => line;
         this._answered = new Map();
         this._text = '';
     }
@@ -50,10 +54,18 @@ class MockPort extends EventTarget {
         this._controller.enqueue(Uint8Array.from(Buffer.from(text, 'latin1')));
     }
 
+    // Lines with their checks.
+    sendLines (...lines) {
+        for (const line of lines) this.send(`${addCheck(line)}\n`);
+    }
+
     _take (text) {
         const lines = (this._text + text).split('\n');
         this._text = lines.pop();
-        for (const line of lines) {
+        for (const raw of lines) {
+            const old = /^jtScratch-uart [1-3]\b/.test(this.program);
+            const line = old ? raw : removeCheck(this.damage(raw));
+            if (line === null) continue;
             this.received.push(line);
             const [id, command, ...args] = line.split(' ');
             if (!command || !this.program) continue;
@@ -64,7 +76,8 @@ class MockPort extends EventTarget {
             }
             const value = this.reply ? this.reply(command, line) : true;
             if (value === false) continue;
-            this.send(`${id} ${typeof value === 'string' ? value : this._answered.get(id)}\n`);
+            const reply = `${id} ${typeof value === 'string' ? value : this._answered.get(id)}`;
+            this.send(`${old ? reply : addCheck(reply)}\n`);
         }
     }
 

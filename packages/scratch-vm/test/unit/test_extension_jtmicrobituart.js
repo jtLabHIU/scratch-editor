@@ -328,7 +328,7 @@ tap.test('a micro:bit on a USB cable works without jtS3H', async t => {
     await extension.toggle({X: 1, Y: 2});
     t.equal(extension.lastResponse(), 'OK');
     t.ok(port.ran.includes('o 1 2'));
-    port.send('!b A\n');
+    port.sendLines('!b A');
     await wait(100);
     t.same(hats[0], ['jtmicrobituart_whenButtonPressed', {BUTTON: 'A'}]);
     await extension.disconnect();
@@ -355,7 +355,7 @@ tap.test('messages go both ways, one hat for each', async t => {
     await extension.connectUsb({NAME: ''});
     await extension.sendMessage({TEXT: `hello あ ${'x'.repeat(60)}`});
     t.equal(port.ran.at(-1), `m hello ? ${'x'.repeat(42)}`);
-    port.send('!m one two\n!m \n!m three\n');
+    port.sendLines('!m one two', '!m ', '!m three');
     await wait(250);
     t.same(hats, Array(3).fill('jtmicrobituart_whenMessageReceived'));
     t.same(texts, ['one two', '', 'three']);
@@ -374,7 +374,7 @@ tap.test('a V1 on a USB cable has events, the light sensor, touches and long tex
         a: {opcode: 'jtmicrobituart_whenPinTouched', fields: {PIN: {value: '2'}}},
         b: {opcode: 'jtmicrobituart_whenLogoTouched', fields: {}}
     };
-    const {extension, hats, port} = createUsb(t, {program: 'jtScratch-uart 3 V1'}, null,
+    const {extension, hats, port} = createUsb(t, {program: 'jtScratch-uart 4 V1'}, null,
         [{isOriginal: true, blocks: {_blocks: blocks}}]);
     await extension.connectUsb({NAME: ''});
     t.equal(extension.getVersion(), 'V1');
@@ -384,20 +384,20 @@ tap.test('a V1 on a USB cable has events, the light sensor, touches and long tex
     t.ok(port.ran.includes(`t ${'x'.repeat(50)}`));
     t.equal(extension.getSoundLevel(), '');
     t.match(extension.lastResponse(), /V2だけ/);
-    port.send('!t 2\n');
+    port.sendLines('!t 2');
     await wait(100);
     t.same(hats, [['jtmicrobituart_whenPinTouched', {PIN: '2'}]]);
     t.equal(port.ran.filter(line => line === 'tw 2').length, 1);
     t.notOk(port.ran.includes('lw'));
     t.notOk(port.ran.includes('st'));
     // After a restart, the program is asked for the events again.
-    port.send('!s jtScratch-uart 3 V1\n');
+    port.send('!s jtScratch-uart 4 V1\n');
     await wait(1200);
     t.equal(port.ran.filter(line => line === 'tw 2').length, 2);
 });
 
 tap.test('a V1 on a USB cable gets one command at a time', async t => {
-    const {extension, port} = createUsb(t, {program: 'jtScratch-uart 3 V1'});
+    const {extension, port} = createUsb(t, {program: 'jtScratch-uart 4 V1'});
     await extension.connectUsb({NAME: ''});
     port.reply = () => false;
     const values = Promise.all([extension.getTemperature(), extension.plot({X: 1, Y: 1})]);

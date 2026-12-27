@@ -10,11 +10,19 @@
  * output of the user's own program, is ignored.
  *
  * A reply may be lost on the way, so a line without a reply is sent again with the same ID. The
- * program (jtScratch-uart 3 or later) runs a command only once for the same ID and repeats its reply.
+ * program runs a command only once for the same ID and repeats its reply.
+ *
+ * Characters may be lost as well, such as on a V1 that has used its light sensor, or while a tab of
+ * MakeCode reads the same USB cable. So every line carries two check characters after its first word,
+ * "<ID>*<check> <command>" or "!b*<check> A", and both sides ignore a line whose check does not match.
+ * This needs protocol version 4 or later: the program answers "hi" with "jtScratch-uart 4 V2", that is, the
+ * protocol version and the version of the micro:bit.
  */
 
-/** a line of the program holds up to 61 bytes, including the ID and the newline */
+/** a line of the program holds up to 61 bytes, including the ID, the check and the newline */
 const MAX_LINE = 61;
+/** the notice of a program that has started; it has no check, since nobody has talked to it yet */
+const START_NOTICE = 's jtScratch-uart ';
 /** the oldest events are dropped when nobody takes them */
 const MAX_EVENTS = 64;
 /** characters to keep without a newline; more than this is not a line of the program */
@@ -25,7 +33,51 @@ const LAST_ID = 9999;
 /** how long to wait for a reply, such as that of the calibration of the compass (ms) */
 const REPLY_TIMEOUT = 180000;
 /** how long to wait before sending a line again; the last one repeats (ms) */
-const RESEND_DELAYS = [300, 600, 1200, 2400, 5000];
+const RESEND_DELAYS = [300, 300, 300, 600, 1200, 2400, 5000];
+/**
+ * the most to add to each of them at random (ms): a V1 that has used its light sensor loses characters
+ * at regular times, and with regular delays a long line met them every time (7 of 137 never arrived)
+ */
+const RESEND_JITTER = 50;
+
+/**
+ * the check characters of a line: the sum of its characters, and the sum of those sums, each as one
+ * of the 94 printable characters after the space
+ * @param {string} line a line without its check
+ * @returns {string} two characters
+ */
+const check = function (line) {
+    let a = 0;
+    let b = 0;
+    for (let index = 0; index < line.length; index++) {
+        a = (a + line.charCodeAt(index)) % 94;
+        b = (b + a) % 94;
+    }
+    return String.fromCharCode(33 + a, 33 + b);
+};
+
+/**
+ * add the check to a line
+ * @param {string} line such as "1234 tm"
+ * @returns {string} such as "1234*ab tm"
+ */
+const addCheck = function (line) {
+    const [word] = line.split(' ', 1);
+    return `${word}*${check(line)}${line.slice(word.length)}`;
+};
+
+/**
+ * take the check from a line
+ * @param {string} line such as "1234*ab 25"
+ * @returns {?string} such as "1234 25", or null when the check is missing or does not match
+ */
+const removeCheck = function (line) {
+    const [word] = line.split(' ', 1);
+    const star = word.indexOf('*');
+    if (star < 0) return null;
+    const plain = word.slice(0, star) + line.slice(word.length);
+    return check(plain) === word.slice(star + 1) ? plain : null;
+};
 
 class UartLines {
     /**
@@ -40,6 +92,8 @@ class UartLines {
         this._events = [];
         this._text = '';
         this._closedReason = null;
+        /** the answer to "hi" of a program whose protocol version is too old for the check, or null */
+        this.oldProgram = null;
         // A random start, so that the commands of a reloaded page are not taken for those before it.
         this._nextID = FIRST_ID + Math.floor(Math.random() * (LAST_ID - FIRST_ID + 1));
     }
@@ -57,11 +111,19 @@ class UartLines {
 
     _receiveLine (raw) {
         // A stray byte may come before the first line after a reset.
-        const line = raw.replace(/[^\x20-\x7e]/g, '');
+        const text = raw.replace(/[^\x20-\x7e]/g, '');
+        if (text.startsWith(`!${START_NOTICE}`)) {
+            this._restarted();
+            this._addEvent(text.slice(1));
+            return;
+        }
+        const line = removeCheck(text);
+        if (line === null) {
+            this._noteOldProgram(text);
+            return;
+        }
         if (line.startsWith('!')) {
-            if (line.startsWith('!s ')) this._restarted();
-            this._events.push(line.slice(1));
-            if (this._events.length > MAX_EVENTS) this._events.shift();
+            this._addEvent(line.slice(1));
             return;
         }
         const [id] = line.split(' ', 1);
@@ -72,11 +134,25 @@ class UartLines {
         else waiter.finish(true, value);
     }
 
+    _addEvent (event) {
+        this._events.push(event);
+        if (this._events.length > MAX_EVENTS) this._events.shift();
+    }
+
+    // A program older than the check takes it for a part of the ID, and answers without its own.
+    _noteOldProgram (text) {
+        const [word] = text.split(' ', 1);
+        const value = text.slice(word.length + 1);
+        if (word.includes('*') && /^jtScratch-uart [1-3]\b/.test(value)) this.oldProgram = value;
+    }
+
     // The program started again and forgot its commands: sending one again would run it twice.
     _restarted () {
         for (const waiter of [...this._waiting.values()]) {
             if (!waiter.repeatable) waiter.finish(false, 'The micro:bit restarted.');
         }
+        // The program adds the check to its events again after a line with one.
+        this.request('hi', {repeatable: true});
     }
 
     /**
@@ -93,9 +169,9 @@ class UartLines {
         if (this._closedReason !== null) return fail(this._closedReason);
         if (!/^[\x20-\x7e]+$/.test(body)) return fail('A UART command must be one line of ASCII characters.');
         const id = String(this._nextID);
-        const line = `${id} ${body}\n`;
+        const line = `${addCheck(`${id} ${body}`)}\n`;
         if (line.length > MAX_LINE) {
-            return fail(`A UART command must fit in ${MAX_LINE} bytes with its number: ${body}`);
+            return fail(`A UART command must fit in ${MAX_LINE} bytes with its number and check: ${body}`);
         }
         this._nextID = this._nextID >= LAST_ID ? FIRST_ID : this._nextID + 1;
         return new Promise(resolve => {
@@ -113,7 +189,8 @@ class UartLines {
                 timeout === null ? REPLY_TIMEOUT : timeout
             );
             const resendLater = () => {
-                const delay = this._resendDelays[Math.min(resends, this._resendDelays.length - 1)];
+                const delay = this._resendDelays[Math.min(resends, this._resendDelays.length - 1)] +
+                    (Math.random() * RESEND_JITTER);
                 resendTimer = setTimeout(() => {
                     resends++;
                     resendLater();
@@ -147,3 +224,5 @@ class UartLines {
 }
 
 module.exports = UartLines;
+module.exports.addCheck = addCheck;
+module.exports.removeCheck = removeCheck;

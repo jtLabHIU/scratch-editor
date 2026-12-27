@@ -25,9 +25,8 @@ const BUFFER_SIZE = 4096;
  * still be allowed to ask for a port after this
  */
 const HELLO_TIMEOUT = 3000;
-/** the reply of "hi" of a program that runs a line sent again only once */
-const PROGRAM_PATTERN = /^jtScratch-uart (\d+) (V\d)$/;
-const PROGRAM_NAME = 'jtScratch-uart';
+/** the reply of "hi": the protocol version and the version of the micro:bit */
+const PROGRAM_PATTERN = /^jtScratch-uart \d+ (V\d)$/;
 
 const MESSAGES = {
     unsupported: 'このブラウザではUSBで接続できません。ChromeかEdgeを使ってください。',
@@ -90,15 +89,14 @@ class SerialSession {
     }
 
     /**
-     * ask the program for its version and the name of the micro:bit
+     * ask the program for its versions and the name of the micro:bit
      * @param {number} timeout ms for each question
      */
     async greet (timeout) {
         const hello = await this.lines.request('hi', {repeatable: true, timeout});
-        const [, , version] = PROGRAM_PATTERN.exec(hello.message) || [];
+        const [, version] = PROGRAM_PATTERN.exec(hello.message) || [];
         if (!hello.result || !version) {
-            const old = hello.result && hello.message.startsWith(PROGRAM_NAME);
-            throw failure(old ? MESSAGES.oldProgram : MESSAGES.noProgram);
+            throw failure(this.lines.oldProgram ? MESSAGES.oldProgram : MESSAGES.noProgram);
         }
         const name = await this.lines.request('dn', {repeatable: true, timeout});
         if (!name.result) throw failure(MESSAGES.noProgram);
