@@ -2,12 +2,12 @@
  * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H or a USB cable
  *      scratch3_jtmicrobituart/index.js
  * @module scratch-vm/src/extension/scratch3_jtmicrobituart
- * @version 0.2.0+261227a
+ * @version 0.2.0+261227b
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
  *
- * The micro:bit runs the jtScratch micro:bit (UART) program (in jtS3H, microbit/jtscratch-uart),
+ * The micro:bit runs the jtBrickTiles micro:bit (UART) program (in jtS3H, microbit/jtbricktiles-uart),
  * which runs MakeCode functions for the commands that jtS3H sends over the Bluetooth UART
  * service and reports buttons, gestures and touches as events. A command block returns
  * when the micro:bit has finished it, such as a scrolled text or a tone.
@@ -18,7 +18,7 @@
  * touches, which hang it after some hundred commands.
  *
  * On a USB cable (Web Serial, without jtS3H), the micro:bit runs the user's own program with the
- * jtScratch extension of MakeCode (pxt-jtscratch), which also exchanges messages with the user's program.
+ * jtBrickTiles extension of MakeCode (pxt-jtbricktiles), which also exchanges messages with the user's program.
  * Without Bluetooth, a V1 has the memory for the events, the light sensor, the compass, the pin
  * touches and the long texts, but it still gets one command at a time.
  */
@@ -35,8 +35,11 @@ const SerialPortal = require('../jtmicrobit/portal-serial');
 const CommandQueue = require('../jtmicrobit/command-queue');
 
 const EXTENSION_ID = 'jtmicrobituart';
-/** the program answers "hi" with this, followed by its version */
-const PROGRAM_NAME = 'jtScratch-uart';
+/**
+ * the program answers "hi" with one of these, followed by its version; the hex files of jtS3H
+ * still have the old name
+ */
+const PROGRAM_NAMES = ['jtBrickTiles-uart', 'jtScratch-uart'];
 /** how long to wait for a command that may take long, such as a text, a melody or the calibration (ms) */
 const LONG_TIMEOUT = 190000;
 /** a line of the program holds up to 61 bytes, including the ID, the command and the newline */
@@ -93,7 +96,7 @@ const TOUCH_PINS = [0, 1, 2];
 const MESSAGES = {
     notConnected: 'micro:bitに接続していません。',
     noProgram: 'micro:bit (UART)のプログラムが書き込まれていません。' +
-        'jtS3Hの microbit/jtscratch-uart のプログラムをMakeCodeでhexにして書き込んでください。',
+        'jtS3Hの microbit/jtbricktiles-uart のプログラムをMakeCodeでhexにして書き込んでください。',
     v2Only: 'このブロックはmicro:bit V2だけで使えます。',
     badPin: '使えない端子です。',
     usbOnly: 'メッセージは、USBで接続したmicro:bitとだけやりとりできます。',
@@ -151,7 +154,7 @@ const describeError = function (message) {
 const pinItems = list => list.map(number => ({text: `P${number}`, value: String(number)}));
 
 /**
- * micro:bit V1/V2 running the jtScratch micro:bit (UART) program, through jtS3H or a USB cable
+ * micro:bit V1/V2 running the jtBrickTiles micro:bit (UART) program, through jtS3H or a USB cable
  */
 class Scratch3jtmicrobituart {
     constructor (runtime) {
@@ -500,7 +503,7 @@ class Scratch3jtmicrobituart {
         const portal = this._portal;
         return this._uartRequest('hi').then(hello => {
             if (this._portal !== portal) return replaced();
-            if (!hello.result || !hello.message.startsWith(PROGRAM_NAME)) {
+            if (!hello.result || !PROGRAM_NAMES.some(program => hello.message.startsWith(program))) {
                 this._fail(hello.result ? {message: MESSAGES.noProgram} : hello);
                 const reason = this._lastMessage;
                 return portal.disconnect().then(() => {

@@ -31,7 +31,7 @@ tap.test('the only micro:bit allowed before is used without asking', async t => 
     const serial = createSerial({allowed: [port, new MockPort({vendor: 0x2341})]});
     const portal = new SerialPortal(serial, FAST);
     const response = await portal.connect('');
-    t.same(JSON.parse(response.message), {name: 'zetit', version: 'V2', program: 'jtScratch-uart 4 V2'});
+    t.same(JSON.parse(response.message), {name: 'zetit', version: 'V2', program: 'jtBrickTiles-uart 4 V2'});
     t.equal(serial.requests.length, 0);
     t.equal(port.options.baudRate, 115200);
     t.same(JSON.parse((await portal.status()).message), {connected: true, name: 'zetit'});
@@ -43,7 +43,7 @@ tap.test('the only micro:bit allowed before is used without asking', async t => 
 });
 
 tap.test('the user chooses at the first time, and when several are allowed', async t => {
-    const port = new MockPort({program: 'jtScratch-uart 4 V1'});
+    const port = new MockPort({program: 'jtBrickTiles-uart 4 V1'});
     const serial = createSerial({choice: port});
     const portal = new SerialPortal(serial, FAST);
     t.equal(JSON.parse((await portal.connect('')).message).version, 'V1');
@@ -95,7 +95,8 @@ tap.test('the reasons of a failed connection', async t => {
         [{allowed: [new MockPort({program: null})]}, /返事がありません/],
         [{allowed: [new MockPort({program: 'something else'})]}, /返事がありません/],
         [{allowed: [new MockPort({program: 'jtScratch-uart 2'})]}, /古い/],
-        [{allowed: [new MockPort({program: 'jtScratch-uart 3 V1'})]}, /古い/]
+        [{allowed: [new MockPort({program: 'jtScratch-uart 3 V1'})]}, /古い/],
+        [{allowed: [new MockPort({program: 'jtScratch-uart 4 V2'})]}, /古い/]
     ];
     for (const [options, pattern] of cases) {
         const response = await new SerialPortal(createSerial(options), FAST).connect('');
@@ -193,13 +194,13 @@ tap.test('a restart fails the commands in progress but not the reads', async t =
     const read = portal.uartRead('tm');
     await wait(5);
     port.ran = [];
-    port.send('\x00!s jtScratch-uart 4 V2\n');
+    port.send('\x00!s jtBrickTiles-uart 4 V2\n');
     const response = await command;
     t.equal(response.result, false);
     t.match(response.message, /restarted/);
     port.reply = null;
     t.same(await read, {result: true, message: '25'});
-    t.same(JSON.parse((await portal.uartEvents()).message), ['s jtScratch-uart 4 V2']);
+    t.same(JSON.parse((await portal.uartEvents()).message), ['s jtBrickTiles-uart 4 V2']);
     t.ok(port.ran.includes('hi'), 'the program is told to use the check again');
     await portal.disconnect();
 });
@@ -267,7 +268,7 @@ tap.test('text without a newline does not pile up', t => {
 });
 
 tap.test('the check tells every line that lost characters', t => {
-    // The same values as those of pxt-jtscratch, checked on a micro:bit.
+    // The same values as those of pxt-jtbricktiles, checked on a micro:bit.
     t.equal(addCheck('5001 tm'), '5001*p= tm');
     t.equal(addCheck('!l'), '!l*Pq');
     const lines = ['5001 tc 0', '5002 o 1 1', '1234 ', '4321 t ^^^^ ~~~~', '!b A', '!l', '!m hello*ab world'];

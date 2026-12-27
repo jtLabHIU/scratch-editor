@@ -2,10 +2,10 @@ const {addCheck, removeCheck} = require('../../src/extensions/jtmicrobit/uart-li
 
 /*
  * A port stand-in with the streams of Web Serial and a micro:bit behind it. The micro:bit runs a
- * command once for each ID, like pxt-jtscratch, and records what it ran.
+ * command once for each ID, like pxt-jtbricktiles, and records what it ran.
  */
 class MockPort extends EventTarget {
-    constructor ({name = 'zetit', program = 'jtScratch-uart 4 V2', vendor = 0x0d28, busy = false} = {}) {
+    constructor ({name = 'zetit', program = 'jtBrickTiles-uart 4 V2', vendor = 0x0d28, busy = false} = {}) {
         super();
         Object.assign(this, {name, program, vendor, busy});
         this.connected = true;

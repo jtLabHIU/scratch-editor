@@ -35,7 +35,7 @@ const deviceHandler = state => message => {
     const uart = /^uart(?:read)? (.*)$/.exec(message);
     if (uart) {
         const line = uart[1];
-        if (line === 'hi') return state.hello || {result: true, message: 'jtScratch-uart 1'};
+        if (line === 'hi') return state.hello || {result: true, message: 'jtBrickTiles-uart 1'};
         if (Object.prototype.hasOwnProperty.call(state.replies, line)) {
             return {result: true, message: state.replies[line]};
         }
@@ -120,6 +120,16 @@ tap.test('connect without the program explains it and disconnects', async t => {
     t.equal(extension.isConnected(), false);
     t.match(extension.lastResponse(), /micro:bit \(UART\)のプログラム/);
     t.equal(sent(helper).at(-1), 'disconnect');
+});
+
+tap.test('connect accepts the program with the old and the new name, and no other', async t => {
+    for (const [program, accepted] of [
+        ['jtScratch-uart 1', true], ['jtBrickTiles-uart 1', true], ['something else', false]
+    ]) {
+        const {extension} = createExtension(t, {hello: {result: true, message: program}});
+        await extension.connect({NAME: 'pogot'});
+        t.equal(extension.isConnected(), accepted, program);
+    }
 });
 
 tap.test('display, music and pin blocks send program commands', async t => {
@@ -374,7 +384,7 @@ tap.test('a V1 on a USB cable has events, the light sensor, the compass, touches
         a: {opcode: 'jtmicrobituart_whenPinTouched', fields: {PIN: {value: '2'}}},
         b: {opcode: 'jtmicrobituart_whenLogoTouched', fields: {}}
     };
-    const {extension, hats, port} = createUsb(t, {program: 'jtScratch-uart 4 V1'}, null,
+    const {extension, hats, port} = createUsb(t, {program: 'jtBrickTiles-uart 4 V1'}, null,
         [{isOriginal: true, blocks: {_blocks: blocks}}]);
     await extension.connectUsb({NAME: ''});
     t.equal(extension.getVersion(), 'V1');
@@ -395,13 +405,13 @@ tap.test('a V1 on a USB cable has events, the light sensor, the compass, touches
     t.notOk(port.ran.includes('lw'));
     t.notOk(port.ran.includes('st'));
     // After a restart, the program is asked for the events again.
-    port.send('!s jtScratch-uart 4 V1\n');
+    port.send('!s jtBrickTiles-uart 4 V1\n');
     await wait(1200);
     t.equal(port.ran.filter(line => line === 'tw 2').length, 2);
 });
 
 tap.test('a V1 on a USB cable gets one command at a time', async t => {
-    const {extension, port} = createUsb(t, {program: 'jtScratch-uart 4 V1'});
+    const {extension, port} = createUsb(t, {program: 'jtBrickTiles-uart 4 V1'});
     await extension.connectUsb({NAME: ''});
     port.reply = () => false;
     const values = Promise.all([extension.getTemperature(), extension.plot({X: 1, Y: 1})]);

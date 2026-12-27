@@ -1,5 +1,5 @@
 /**
- * @file the lines exchanged with the jtScratch micro:bit (UART) program
+ * @file the lines exchanged with the jtBrickTiles micro:bit (UART) program
  *      jtmicrobit/uart-lines.js
  * @module scratch-vm/src/extension/jtmicrobit/uart-lines
  * @license MIT
@@ -15,14 +15,14 @@
  * Characters may be lost as well, such as on a V1 that has used its light sensor, or while a tab of
  * MakeCode reads the same USB cable. So every line carries two check characters after its first word,
  * "<ID>*<check> <command>" or "!b*<check> A", and both sides ignore a line whose check does not match.
- * This needs protocol version 4 or later: the program answers "hi" with "jtScratch-uart 4 V2", that is, the
+ * This needs protocol version 4 or later: the program answers "hi" with "jtBrickTiles-uart 4 V2", that is, the
  * protocol version and the version of the micro:bit.
  */
 
 /** a line of the program holds up to 61 bytes, including the ID, the check and the newline */
 const MAX_LINE = 61;
 /** the notice of a program that has started; it has no check, since nobody has talked to it yet */
-const START_NOTICE = 's jtScratch-uart ';
+const START_NOTICE = 's jtBrickTiles-uart ';
 /** the oldest events are dropped when nobody takes them */
 const MAX_EVENTS = 64;
 /** characters to keep without a newline; more than this is not a line of the program */
@@ -140,6 +140,7 @@ class UartLines {
     }
 
     // A program older than the check takes it for a part of the ID, and answers without its own.
+    // Those programs still have the old name of jtBrickTiles.
     _noteOldProgram (text) {
         const [word] = text.split(' ', 1);
         const value = text.slice(word.length + 1);

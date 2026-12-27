@@ -114,7 +114,7 @@ class Portal {
     }
 
     /**
-     * run a command of the jtScratch micro:bit (UART) program
+     * run a command of the jtBrickTiles micro:bit (UART) program
      * @param {string} line command and arguments
      * @param {?number} [timeout] ms
      * @returns {Promise<PortalResponse>} the reply; result is false for a reply starting with '?'

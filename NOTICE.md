@@ -3,7 +3,7 @@
 This repository is a modified version of
 [scratch-editor](https://github.com/scratchfoundation/scratch-editor) by the Scratch Foundation.
 jtLab, Hokkaido Information University, has been modifying it since December 2, 2026 for use with
-[jtScratch](https://github.com/jtLabHIU/jtScratch). It is not made, endorsed, or supported by the Scratch Foundation.
+[jtBrickTiles](https://github.com/jtLabHIU/jtBrickTiles). It is not made, endorsed, or supported by the Scratch Foundation.
 
 The main changes are the jtMesh, jtTello, jtHTTP, and jtV2micro:bit extensions, and the code that connects them to
 [jtS3H](https://github.com/jtLabHIU/s3h). The Git history records the date and content of each change.

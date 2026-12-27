@@ -5,7 +5,7 @@
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
  *
- * Reaches a micro:bit whose program uses the jtScratch extension of MakeCode (pxt-jtscratch).
+ * Reaches a micro:bit whose program uses the jtBrickTiles extension of MakeCode (pxt-jtbricktiles).
  * Web Serial exists only in Chrome and Edge, on a page of https or localhost.
  *
  * The browser asks the user to choose a port once, and it does so only within about 5 seconds after
@@ -26,15 +26,17 @@ const BUFFER_SIZE = 4096;
  */
 const HELLO_TIMEOUT = 3000;
 /** the reply of "hi": the protocol version and the version of the micro:bit */
-const PROGRAM_PATTERN = /^jtScratch-uart \d+ (V\d)$/;
+const PROGRAM_PATTERN = /^jtBrickTiles-uart \d+ (V\d)$/;
+/** the start of the reply of a program made before jtBrickTiles got its name */
+const OLD_PROGRAM_NAME = 'jtScratch-uart ';
 
 const MESSAGES = {
     unsupported: 'このブラウザではUSBで接続できません。ChromeかEdgeを使ってください。',
     canceled: 'micro:bitが選ばれませんでした。',
     needClick: 'micro:bitを選ぶ画面を出せませんでした。接続するブロックをクリックしてください。',
     busy: 'micro:bitのUSBを開けませんでした。MakeCodeなど、micro:bitを使っているほかのタブやアプリを閉じてください。',
-    noProgram: 'micro:bitから返事がありません。jtScratchの拡張機能を使ったプログラムを書き込んでください。',
-    oldProgram: 'micro:bitのプログラムが古いため接続できません。MakeCodeでjtScratchの拡張機能を更新して、書き込み直してください。',
+    noProgram: 'micro:bitから返事がありません。jtBrickTilesの拡張機能を使ったプログラムを書き込んでください。',
+    oldProgram: 'micro:bitのプログラムが古いため接続できません。MakeCodeでjtBrickTilesの拡張機能を使って作り直し、書き込んでください。',
     interrupted: 'micro:bitへの接続を中止しました。',
     lost: 'micro:bitとの接続が切れました。',
     notConnected: 'micro:bitに接続していません。'
@@ -96,7 +98,8 @@ class SerialSession {
         const hello = await this.lines.request('hi', {repeatable: true, timeout});
         const [, version] = PROGRAM_PATTERN.exec(hello.message) || [];
         if (!hello.result || !version) {
-            throw failure(this.lines.oldProgram ? MESSAGES.oldProgram : MESSAGES.noProgram);
+            const old = this.lines.oldProgram || (hello.result && hello.message.startsWith(OLD_PROGRAM_NAME));
+            throw failure(old ? MESSAGES.oldProgram : MESSAGES.noProgram);
         }
         const name = await this.lines.request('dn', {repeatable: true, timeout});
         if (!name.result) throw failure(MESSAGES.noProgram);
