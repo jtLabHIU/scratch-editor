@@ -1,8 +1,8 @@
 /**
- * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H
+ * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H or a USB cable
  *      scratch3_jtmicrobituart/index.js
  * @module scratch-vm/src/extension/scratch3_jtmicrobituart
- * @version 0.1.0+261213a
+ * @version 0.2.0+261227a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
@@ -16,6 +16,11 @@
  * shows a text of up to 20 characters instead of 50, and sends one command at a time with a pause.
  * It also refuses the light sensor and the compass on a V1, which stop it with error 020, and the pin
  * touches, which hang it after some hundred commands.
+ *
+ * On a USB cable (Web Serial, without jtS3H), the micro:bit runs the user's own program with the
+ * jtScratch extension of MakeCode (pxt-jtscratch), which also exchanges messages with the user's program.
+ * Without Bluetooth, a V1 has the memory for the events, the light sensor, the pin touches and the long
+ * texts, but it still gets one command at a time.
  */
 
 const ArgumentType = require('../../extension-support/argument-type');
@@ -26,6 +31,7 @@ const {
     isLinkUp, menuItems, decodeVersion, deviceName
 } = require('../jtmicrobit/common');
 const HelperPortal = require('../jtmicrobit/portal-helper');
+const SerialPortal = require('../jtmicrobit/portal-serial');
 const CommandQueue = require('../jtmicrobit/command-queue');
 
 const EXTENSION_ID = 'jtmicrobituart';
@@ -42,6 +48,8 @@ const MAX_TEXT_LENGTH_V1 = 20;
  * commands with no pause and 240 with 5 ms, but not in 327 with 15 ms), so it gets a pause (ms)
  */
 const COMMAND_PAUSE_V1 = 30;
+/** messages from the micro:bit that wait for their hat; the oldest are dropped */
+const MAX_MESSAGES = 64;
 
 const GESTURES = [
     {value: 'shake', text: 'ゆさぶられた'},
@@ -87,8 +95,24 @@ const MESSAGES = {
     noProgram: 'micro:bit (UART)のプログラムが書き込まれていません。' +
         'jtS3Hの microbit/jtscratch-uart のプログラムをMakeCodeでhexにして書き込んでください。',
     v2Only: 'このブロックはmicro:bit V2だけで使えます。',
-    badPin: '使えない端子です。'
+    badPin: '使えない端子です。',
+    usbOnly: 'メッセージは、USBで接続したmicro:bitとだけやりとりできます。',
+    soundOff: 'micro:bitのプログラムで音が使えません。MakeCodeの「最初だけ」に、' +
+        '「Scratchから音を鳴らせるようにする」を置いてください。',
+    commandsOff: 'micro:bitのプログラムが、Scratchからの命令を受け付けない状態です。',
+    restarted: 'micro:bitが再起動しました。',
+    noReply: 'micro:bitから返事がありません。'
 };
+/** what the program and the portals report, and the message for it */
+const ERRORS = [
+    [/Characteristic not ready: uart/, MESSAGES.noProgram],
+    [/^V2 only$/, MESSAGES.v2Only],
+    [/^bad pin$/, MESSAGES.badPin],
+    [/^sound off$/, MESSAGES.soundOff],
+    [/^commands off$/, MESSAGES.commandsOff],
+    [/^The micro:bit restarted/, MESSAGES.restarted],
+    [/did not reply/, MESSAGES.noReply]
+];
 
 /**
  * keep printable ASCII of a text, replacing the other characters with '?'
@@ -115,19 +139,19 @@ const noteToFrequency = function (note) {
 };
 
 /**
- * translate a jtS3H error message into a message for the user
- * @param {string} message the error from jtS3H
+ * translate an error message of a portal into a message for the user
+ * @param {string} message the error from the portal
  * @returns {string} the message for the response reporter
  */
 const describeError = function (message) {
-    if (/Characteristic not ready: uart/.test(message || '')) return MESSAGES.noProgram;
-    return message;
+    const [, translated] = ERRORS.find(([pattern]) => pattern.test(message || '')) || [];
+    return translated || message;
 };
 
 const pinItems = list => list.map(number => ({text: `P${number}`, value: String(number)}));
 
 /**
- * micro:bit V1/V2 through jtS3H, running the jtScratch micro:bit (UART) program
+ * micro:bit V1/V2 running the jtScratch micro:bit (UART) program, through jtS3H or a USB cable
  */
 class Scratch3jtmicrobituart {
     constructor (runtime) {
@@ -137,11 +161,13 @@ class Scratch3jtmicrobituart {
          */
         this.runtime = runtime;
 
+        this._helperPortal = new HelperPortal(this.runtime.ioDevices.helper);
+        this._serialPortal = new SerialPortal();
         /**
-         * The portal to the micro:bit
+         * The portal in use, chosen by the connect block that ran last
          * @type {import('../jtmicrobit/portal')}
          */
-        this._portal = new HelperPortal(this.runtime.ioDevices.helper);
+        this._portal = this._helperPortal;
         this._connectionGeneration = this._portal.generation;
 
         /** V1: the commands to the micro:bit, one at a time with a pause; cleared on a disconnect */
@@ -156,11 +182,12 @@ class Scratch3jtmicrobituart {
          * second bubble while one is shown raises an error in scratch-blocks that stops the clicked script.
          * The result is kept for the response reporter instead.
          */
-        for (const opcode of ['connect', 'disconnect', 'displayText', 'displayNumber', 'displayIcon',
-            'displayArrow', 'displayMatrix', 'displayClear', 'setScrollInterval', 'plot', 'unplot', 'toggle',
-            'plotBarGraph', 'setBrightness', 'setAccelerometerRange', 'calibrateCompass', 'playTone', 'ringTone',
-            'rest', 'stopAllSounds', 'setVolume', 'setTempo', 'startMelody', 'playSound', 'setSpeaker',
-            'digitalWrite', 'analogWrite', 'analogSetPeriod', 'servoWrite', 'servoSetPulse', 'setPull']) {
+        for (const opcode of ['connect', 'connectUsb', 'disconnect', 'sendMessage', 'displayText',
+            'displayNumber', 'displayIcon', 'displayArrow', 'displayMatrix', 'displayClear',
+            'setScrollInterval', 'plot', 'unplot', 'toggle', 'plotBarGraph', 'setBrightness',
+            'setAccelerometerRange', 'calibrateCompass', 'playTone', 'ringTone', 'rest', 'stopAllSounds',
+            'setVolume', 'setTempo', 'startMelody', 'playSound', 'setSpeaker', 'digitalWrite', 'analogWrite',
+            'analogSetPeriod', 'servoWrite', 'servoSetPulse', 'setPull']) {
             const run = this[opcode].bind(this);
             this[opcode] = args => Promise.resolve(run(args)).then(() => {});
         }
@@ -180,7 +207,37 @@ class Scratch3jtmicrobituart {
         this._stateLine = null;
         /** V1: the last state of the buttons, the gesture and the touch pins, or null */
         this._state = null;
+        /** messages from the micro:bit that wait for their hat, and the last one given to it */
+        this._messages = [];
+        this._message = '';
         this._queue.clear();
+    }
+
+    // Whether the micro:bit is, or is being, connected with a USB cable.
+    get _usb () {
+        return this._portal === this._serialPortal;
+    }
+
+    // Whether the micro:bit is a V1 that has little memory left because of Bluetooth.
+    get _limitedV1 () {
+        return this._version === 'V1' && !this._usb;
+    }
+
+    /**
+     * use the other portal from now on; a micro:bit connected through the old one is disconnected
+     * @param {import('../jtmicrobit/portal')} portal the portal to use
+     * @returns {Promise} resolves when the old portal is no longer in use
+     */
+    _usePortal (portal) {
+        const old = this._portal;
+        if (portal === old) return Promise.resolve();
+        // Without a connection, jtS3H may not even be running.
+        const left = (this._connected || old === this._serialPortal) ? old.disconnect() : Promise.resolve();
+        this._portal = portal;
+        this._connectionGeneration = portal.generation;
+        this._resetDevice();
+        this._queue = new CommandQueue({pause: this._usb ? 0 : COMMAND_PAUSE_V1});
+        return left;
     }
 
     /**
@@ -211,10 +268,17 @@ class Scratch3jtmicrobituart {
             blocks: [
                 command('connect', 'micro:bit [NAME] に接続する',
                     {NAME: {type: ArgumentType.STRING, defaultValue: 'zetit'}}),
+                command('connectUsb', 'USBでmicro:bit [NAME] に接続する',
+                    {NAME: {type: ArgumentType.STRING, defaultValue: ''}}),
                 command('disconnect', 'micro:bitとの接続を切る'),
                 boolean('isConnected', 'micro:bitと接続している'),
                 reporter('getVersion', 'micro:bitの種類'),
                 reporter('lastResponse', 'micro:bitからの返答'),
+                '---',
+                command('sendMessage', 'micro:bitへメッセージ [TEXT] を送る',
+                    {TEXT: {type: ArgumentType.STRING, defaultValue: 'hello'}}),
+                hat('whenMessageReceived', 'micro:bitからメッセージを受け取ったとき'),
+                reporter('getMessage', 'micro:bitからのメッセージ'),
                 '---',
                 command('displayText', '[TEXT] を表示する', {TEXT: {type: ArgumentType.STRING, defaultValue: 'Hello!'}}),
                 command('displayNumber', '数 [NUM] を表示する', {NUM: number(0)}),
@@ -338,11 +402,15 @@ class Scratch3jtmicrobituart {
         return this._connected;
     }
 
-    // Check that the micro:bit is a V2 for a block that a V1 lacks or that stops it (the light sensor,
-    // the compass and the pin touches); record the reason when not.
-    _readyV2 () {
+    /**
+     * check that the micro:bit is a V2 for a block that a V1 lacks or that stops it; record the
+     * reason when not
+     * @param {boolean} [orUsb] true for a block that also works on a V1 without Bluetooth
+     * @returns {boolean} whether the block can run
+     */
+    _readyV2 (orUsb = false) {
         if (!this._ready()) return false;
-        if (this._version === 'V1') {
+        if (orUsb ? this._limitedV1 : this._version === 'V1') {
             this._lastMessage = MESSAGES.v2Only;
             return false;
         }
@@ -402,36 +470,96 @@ class Scratch3jtmicrobituart {
     connect (args) {
         this._syncConnection();
         const name = deviceName(Cast.toString(args.NAME));
+        const portal = this._helperPortal;
+        const left = this._usePortal(portal);
         const generation = this._connectionGeneration;
-        return this._portal.disconnect()
+        // The block for USB ran in the meantime: leave the micro:bit of this one.
+        const replaced = () => portal.disconnect().then(() => this._lastMessage);
+        return left
+            .then(() => portal.disconnect())
             .then(() => {
+                if (this._portal !== portal) return this._lastMessage;
                 this._resetDevice();
-                return this._portal.connect(name, CONNECT_TIMEOUT);
-            })
-            .then(response => {
-                if (generation !== this._portal.generation) {
-                    return this._fail({message: this._portal.failedMessage});
-                }
-                if (!response.result) return this._fail(response);
-                return this._uartRequest('hi').then(hello => {
-                    if (!hello.result || !hello.message.startsWith(PROGRAM_NAME)) {
-                        this._fail(hello.result ? {message: MESSAGES.noProgram} : hello);
-                        const reason = this._lastMessage;
-                        return this._portal.disconnect().then(() => {
-                            this._lastMessage = reason;
-                            return reason;
-                        });
-                    }
-                    this._connected = true;
-                    this._name = name;
-                    return this._portal.read('modelNumberString').then(model => {
-                        this._version = decodeVersion(model);
-                        this._lastMessage = `${name} (${this._version || 'unknown'}) に接続しました。`;
-                        this._startPolling(generation);
-                        return this._lastMessage;
-                    });
+                return portal.connect(name, CONNECT_TIMEOUT).then(response => {
+                    if (this._portal !== portal) return replaced();
+                    if (generation !== portal.generation) return this._fail({message: portal.failedMessage});
+                    if (!response.result) return this._fail(response);
+                    return this._greet(name, generation, replaced);
                 });
             });
+    }
+
+    /**
+     * check the program and the version of the micro:bit that jtS3H has connected
+     * @param {string} name advertisement name
+     * @param {number} generation the generation of the portal at the start
+     * @param {function(): Promise<string>} replaced leaves the micro:bit when the portal has changed
+     * @returns {Promise<string>} the message for the response reporter
+     */
+    _greet (name, generation, replaced) {
+        const portal = this._portal;
+        return this._uartRequest('hi').then(hello => {
+            if (this._portal !== portal) return replaced();
+            if (!hello.result || !hello.message.startsWith(PROGRAM_NAME)) {
+                this._fail(hello.result ? {message: MESSAGES.noProgram} : hello);
+                const reason = this._lastMessage;
+                return portal.disconnect().then(() => {
+                    this._lastMessage = reason;
+                    return reason;
+                });
+            }
+            this._connected = true;
+            this._name = name;
+            return portal.read('modelNumberString').then(model => {
+                if (this._portal !== portal) return replaced();
+                return this._begin(decodeVersion(model), generation);
+            });
+        });
+    }
+
+    /**
+     * start using the micro:bit that has been connected
+     * @param {?string} version 'V1', 'V2' or null
+     * @param {number} generation the generation of the portal at the start
+     * @returns {string} the message for the response reporter
+     */
+    _begin (version, generation) {
+        this._version = version;
+        this._lastMessage = `${this._name} (${version || 'unknown'}) に接続しました。`;
+        this._startPolling(generation);
+        return this._lastMessage;
+    }
+
+    connectUsb (args) {
+        this._syncConnection();
+        const portal = this._serialPortal;
+        // The five letters, also from the full name.
+        const name = Cast.toString(args.NAME).replace(/^.*\[(.*)\]\s*$/, '$1');
+        const left = this._usePortal(portal);
+        const generation = this._connectionGeneration;
+        // The portal closes the last connection first.
+        this._resetDevice();
+        return left.then(() => {
+            // The block for jtS3H ran in the meantime.
+            if (this._portal !== portal) return this._lastMessage;
+            return portal.connect(name).then(response => this._beginUsb(response, generation));
+        });
+    }
+
+    /**
+     * start using the micro:bit on the USB cable
+     * @param {{result: boolean, message: string}} response the response of the portal to connect()
+     * @param {number} generation the generation of the portal at the start
+     * @returns {(string|Promise<string>)} the message for the response reporter
+     */
+    _beginUsb (response, generation) {
+        // The block for jtS3H ran in the meantime: do not leave the port open.
+        if (!this._usb) return this._serialPortal.disconnect().then(() => this._lastMessage);
+        if (!response.result) return this._fail(response);
+        const {name, version} = JSON.parse(response.message);
+        this._connected = true;
+        this._name = deviceName(name);
+        return this._begin(version, generation);
     }
 
     disconnect () {
@@ -463,7 +591,7 @@ class Scratch3jtmicrobituart {
         const poll = () => {
             this._pollTimer = null;
             if (!this._connected || generation !== this._portal.generation) return;
-            const requests = [this._version === 'V1' ? this._pollState() : this._portal.uartEvents()];
+            const requests = [this._limitedV1 ? this._pollState() : this._portal.uartEvents()];
             if (Date.now() - lastStatus >= STATUS_INTERVAL) {
                 lastStatus = Date.now();
                 requests.push(this._portal.status());
@@ -472,6 +600,7 @@ class Scratch3jtmicrobituart {
             Promise.all(requests).then(([events, status]) => {
                 if (!this._connected || generation !== this._portal.generation) return;
                 if (events && events.result) this._startEventHats(events.message);
+                this._startMessageHat();
                 if (status && status.result && !isLinkUp(status.message)) {
                     this._resetDevice();
                     this._lastMessage = 'micro:bitとの接続が切れました。';
@@ -507,9 +636,9 @@ class Scratch3jtmicrobituart {
     }
 
     // Ask the program to report the events of touch, logo and high-g hats once per connection.
-    // The V1 program has no events; choose what to poll for the hats instead.
+    // The V1 program for Bluetooth has no events; choose what to poll for the hats instead.
     _watchEvents () {
-        if (this._version === 'V1') {
+        if (this._limitedV1) {
             const hats = this._hatFields('whenButtonPressed', 'BUTTON').size +
                 this._hatFields('whenGesture', 'GESTURE').size;
             const line = hats ? 'st' : null;
@@ -528,7 +657,8 @@ class Scratch3jtmicrobituart {
         const added = lines.filter(line => !this._watched.has(line));
         return Promise.all(added.map(line => this._uartRequest(line).then(response => {
             if (response.result) this._watched.add(line);
-            else this._fail(response);
+            // While the user's program refuses commands, ask again later without a message each time.
+            else if (response.message !== 'commands off') this._fail(response);
         }))).then(() => null);
     }
 
@@ -563,7 +693,7 @@ class Scratch3jtmicrobituart {
         });
     }
 
-    // Start the hats for the events in a JSON array from jtS3H.
+    // Start the hats for the events in a JSON array from the portal.
     _startEventHats (message) {
         let events = [];
         try {
@@ -582,8 +712,22 @@ class Scratch3jtmicrobituart {
                 this.runtime.startHats(`${EXTENSION_ID}_whenPinTouched`, {PIN: value});
             } else if (kind === 'l') {
                 this.runtime.startHats(`${EXTENSION_ID}_whenLogoTouched`);
+            } else if (kind === 'm') {
+                this._messages.push(String(event).slice(2));
+                if (this._messages.length > MAX_MESSAGES) this._messages.shift();
+            } else if (kind === 's') {
+                // The program started again: ask for the events again.
+                this._watched.clear();
             }
         }
+    }
+
+    // Give one message to its hat. The next one waits for the next poll, a frame later, so that the
+    // hat can read each of them with the reporter.
+    _startMessageHat () {
+        if (this._messages.length === 0) return;
+        this._message = this._messages.shift();
+        this.runtime.startHats(`${EXTENSION_ID}_whenMessageReceived`);
     }
 
     // The hats are started only by the events (or by clicking the script).
@@ -601,6 +745,21 @@ class Scratch3jtmicrobituart {
 
     whenPinTouched () {
         return true;
+    }
+
+    whenMessageReceived () {
+        return true;
+    }
+
+    sendMessage (args) {
+        if (!this._ready()) return Promise.resolve(this._lastMessage);
+        if (!this._usb) return Promise.resolve(this._fail({message: MESSAGES.usbOnly}));
+        return this._command(`m ${printable(Cast.toString(args.TEXT))}`);
+    }
+
+    getMessage () {
+        this._syncConnection();
+        return this._message;
     }
 
     /**
@@ -629,7 +788,7 @@ class Scratch3jtmicrobituart {
 
     displayText (args) {
         const text = printable(Cast.toString(args.TEXT),
-            this._version === 'V1' ? MAX_TEXT_LENGTH_V1 : MAX_TEXT_LENGTH);
+            this._limitedV1 ? MAX_TEXT_LENGTH_V1 : MAX_TEXT_LENGTH);
         if (!text.trim()) return this.displayClear();
         return this._command(`t ${text}`);
     }
@@ -728,7 +887,7 @@ class Scratch3jtmicrobituart {
     }
 
     getLightLevel () {
-        if (!this._readyV2()) return '';
+        if (!this._readyV2(true)) return '';
         return this._number('ll');
     }
 
@@ -747,7 +906,7 @@ class Scratch3jtmicrobituart {
     }
 
     isPinTouched (args) {
-        if (!this._readyV2()) return false;
+        if (!this._readyV2(true)) return false;
         const pin = this._pin(args.PIN, TOUCH_PINS);
         return pin === null ? false : this._flag(`tc ${pin}`);
     }

@@ -1,5 +1,7 @@
 const tap = require('tap');
 const Extension = require('../../src/extensions/scratch3_jtmicrobituart');
+const SerialPortal = require('../../src/extensions/jtmicrobit/portal-serial');
+const {MockPort, createSerial} = require('../fixtures/mock-serial');
 
 const MODEL_V1 = Buffer.from('BBC micro:bit').toString('hex');
 const MODEL_V2 = Buffer.from('BBC micro:bit V2.0').toString('hex');
@@ -298,4 +300,145 @@ tap.test('noteToFrequency and printable', async t => {
     t.equal(Extension.noteToFrequency(60), 262);
     t.equal(Extension.printable('a\tb'), 'a?b');
     t.equal(Extension.printable('x'.repeat(60)).length, 50);
+});
+
+// The extension with a micro:bit on a USB cable; jtS3H is not running unless a state is given.
+const createUsb = (t, options, state, targets) => {
+    const context = createExtension(t, state, targets);
+    if (!state) {
+        context.helper.request = message => {
+            context.helper.requests.push({message});
+            return Promise.resolve(null);
+        };
+    }
+    const port = new MockPort(options);
+    context.extension._serialPortal = new SerialPortal(createSerial({allowed: [port]}),
+        {helloTimeout: 150, lines: {resendDelays: [15]}});
+    t.teardown(() => context.extension._serialPortal.disconnect());
+    return Object.assign(context, {port});
+};
+
+tap.test('a micro:bit on a USB cable works without jtS3H', async t => {
+    const {extension, helper, hats, port} = createUsb(t);
+    t.type(await extension.connectUsb({NAME: ''}), 'undefined');
+    t.equal(extension.isConnected(), true);
+    t.equal(extension.getVersion(), 'V2');
+    t.match(extension.lastResponse(), /\[zetit\] \(V2\) に接続しました/);
+    t.equal(await extension.getTemperature(), 25);
+    await extension.toggle({X: 1, Y: 2});
+    t.equal(extension.lastResponse(), 'OK');
+    t.ok(port.ran.includes('o 1 2'));
+    port.send('!b A\n');
+    await wait(100);
+    t.same(hats[0], ['jtmicrobituart_whenButtonPressed', {BUTTON: 'A'}]);
+    await extension.disconnect();
+    t.equal(extension.isConnected(), false);
+    t.equal(port.readable, null);
+    t.same(sent(helper), [], 'nothing is sent to jtS3H');
+    t.type(await extension.connectUsb({NAME: 'BBC micro:bit [zetit]'}), 'undefined');
+    t.equal(extension.isConnected(), true);
+    port.unplug();
+    await wait(1200);
+    t.equal(extension.isConnected(), false);
+    t.match(extension.lastResponse(), /切れました/);
+});
+
+tap.test('messages go both ways, one hat for each', async t => {
+    const {extension, hats, port} = createUsb(t);
+    const texts = [];
+    extension.runtime.startHats = opcode => {
+        hats.push(opcode);
+        texts.push(extension.getMessage());
+    };
+    await extension.sendMessage({TEXT: 'early'});
+    t.match(extension.lastResponse(), /接続していません/);
+    await extension.connectUsb({NAME: ''});
+    await extension.sendMessage({TEXT: `hello あ ${'x'.repeat(60)}`});
+    t.equal(port.ran.at(-1), `m hello ? ${'x'.repeat(42)}`);
+    port.send('!m one two\n!m \n!m three\n');
+    await wait(250);
+    t.same(hats, Array(3).fill('jtmicrobituart_whenMessageReceived'));
+    t.same(texts, ['one two', '', 'three']);
+    t.equal(extension.getMessage(), 'three');
+});
+
+tap.test('messages need a USB cable', async t => {
+    const {extension, helper} = await connected(t, {});
+    await extension.sendMessage({TEXT: 'hello'});
+    t.match(extension.lastResponse(), /USB/);
+    t.same(sent(helper), []);
+});
+
+tap.test('a V1 on a USB cable has events, the light sensor, touches and long texts', async t => {
+    const blocks = {
+        a: {opcode: 'jtmicrobituart_whenPinTouched', fields: {PIN: {value: '2'}}},
+        b: {opcode: 'jtmicrobituart_whenLogoTouched', fields: {}}
+    };
+    const {extension, hats, port} = createUsb(t, {program: 'jtScratch-uart 3 V1'}, null,
+        [{isOriginal: true, blocks: {_blocks: blocks}}]);
+    await extension.connectUsb({NAME: ''});
+    t.equal(extension.getVersion(), 'V1');
+    t.equal(await extension.getLightLevel(), 120);
+    t.equal(await extension.isPinTouched({PIN: '0'}), true);
+    await extension.displayText({TEXT: 'x'.repeat(60)});
+    t.ok(port.ran.includes(`t ${'x'.repeat(50)}`));
+    t.equal(extension.getSoundLevel(), '');
+    t.match(extension.lastResponse(), /V2だけ/);
+    port.send('!t 2\n');
+    await wait(100);
+    t.same(hats, [['jtmicrobituart_whenPinTouched', {PIN: '2'}]]);
+    t.equal(port.ran.filter(line => line === 'tw 2').length, 1);
+    t.notOk(port.ran.includes('lw'));
+    t.notOk(port.ran.includes('st'));
+    // After a restart, the program is asked for the events again.
+    port.send('!s jtScratch-uart 3 V1\n');
+    await wait(1200);
+    t.equal(port.ran.filter(line => line === 'tw 2').length, 2);
+});
+
+tap.test('a V1 on a USB cable gets one command at a time', async t => {
+    const {extension, port} = createUsb(t, {program: 'jtScratch-uart 3 V1'});
+    await extension.connectUsb({NAME: ''});
+    port.reply = () => false;
+    const values = Promise.all([extension.getTemperature(), extension.plot({X: 1, Y: 1})]);
+    await wait(30);
+    t.notOk(port.ran.includes('p 1 1'), 'the second one waits');
+    port.reply = null;
+    await values;
+    t.ok(port.ran.includes('p 1 1'));
+});
+
+tap.test('the errors of the program are explained', async t => {
+    const {extension, port} = createUsb(t);
+    await extension.connectUsb({NAME: ''});
+    for (const [reply, pattern] of [['?sound off', /音を鳴らせるようにする/], ['?commands off', /受け付けない/],
+        ['?bad pin', /使えない端子/], ['?something', /^something$/]]) {
+        port.reply = command => (command === 'c' ? reply : true);
+        await extension.displayClear();
+        t.match(extension.lastResponse(), pattern);
+    }
+});
+
+tap.test('each connect block leaves the micro:bit of the other', async t => {
+    const {extension, helper, port} = createUsb(t, {}, {});
+    await extension.connect({NAME: 'pogot'});
+    helper.requests.length = 0;
+    await extension.connectUsb({NAME: ''});
+    t.ok(sent(helper).includes('disconnect'), 'jtS3H leaves its micro:bit');
+    t.match(extension.lastResponse(), /zetit/);
+    helper.requests.length = 0;
+    await extension.connect({NAME: 'pogot'});
+    t.equal(port.readable, null, 'the port is closed');
+    t.match(extension.lastResponse(), /pogot/);
+    t.equal(sent(helper)[1], 'connect BBC micro:bit [pogot]');
+    // The last one wins when both run at once.
+    await Promise.all([extension.connect({NAME: 'pogot'}), extension.connectUsb({NAME: ''})]);
+    t.match(extension.lastResponse(), /zetit/);
+    t.equal(await extension.getTemperature(), 25);
+    await Promise.all([extension.connectUsb({NAME: ''}), extension.connect({NAME: 'pogot'})]);
+    t.match(extension.lastResponse(), /pogot/);
+    t.equal(extension.isConnected(), true);
+    await wait(100);
+    t.match(extension.lastResponse(), /pogot/, 'the stopped connection changes nothing');
+    t.equal(port.readable, null);
 });

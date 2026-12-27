@@ -161,7 +161,7 @@ export default [
         insetIconURL: microbitInsetIconURL,
         description: (
             <FormattedMessage
-                defaultMessage="micro:bit V1/V2 running the jtScratch micro:bit (UART) program, through jtS3H"
+                defaultMessage="micro:bit V1/V2 running the jtScratch micro:bit (UART) program, through jtS3H or USB"
                 description="Description for the 'micro:bit (UART)' extension"
                 id="gui.extension.jtmicrobituart.description"
             />
