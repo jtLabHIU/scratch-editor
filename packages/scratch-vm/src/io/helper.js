@@ -2,9 +2,9 @@
  * @file IO Device to jtS3Helper for Scratch3
  *      helper.js
  * @module scratch-vm/src/io/helper
- * @version 1.10.261202a
+ * @version 1.11.0+261227a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
- * @license MIT (see 'LICENSE' file)
+ * @license MIT
  * @copyright (C) 2019-2026 jtLab, Hokkaido Information University
  */
 
@@ -13,6 +13,18 @@ const JSONRPC = require('../util/jsonrpc');
 const log = require('../util/log');
 
 const LOCATION = {port: 5963, endpoint: 'jtS3H'};
+
+/**
+ * whether jtS3H on this computer accepts this page: it refuses the pages of web sites, and a browser
+ * may even ask the user to allow such a page to reach the local network. This is the same rule as
+ * that of jtS3H (isLocalOrigin in jtWebSockRepeater.js).
+ * @returns {boolean} - true for Scratch Desktop, an editor on localhost, or outside of a browser
+ */
+const isLocalPage = () => {
+    const location = globalThis.location;
+    return !location || location.protocol === 'file:' ||
+        ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+};
 
 /**
  * quote a name or a value of a Mesh message (Remote Sensors Protocol)
@@ -110,9 +122,13 @@ class Helper extends JSONRPC{
     /**
      * open helper WebSocket
      * @param {object} param - connection settings: host, port and endpoint
-     * @returns {Promise} - returns true if successed
+     * @returns {Promise} - returns true if successed; always false on a page of a web site
      */
     open (param){
+        if (!isLocalPage()){
+            log.log('helper does not connect to jtS3H from a web site:', globalThis.location.hostname);
+            return Promise.resolve(false);
+        }
         this._reconnectEnabled = true;
         clearTimeout(this._reconnectTimer);
         this._reconnectTimer = null;

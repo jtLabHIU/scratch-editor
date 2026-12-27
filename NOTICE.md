@@ -13,11 +13,13 @@ The main changes are the jtMesh, jtTello, jtHTTP, and jtV2micro:bit extensions, 
 This repository as a whole is licensed under the GNU Affero General Public License, version 3 only.
 See [LICENSE](LICENSE). See [TRADEMARK](TRADEMARK) for the Scratch trademarks.
 
-The following files contain the notice `@license MIT (see 'LICENSE' file)`. It refers to the MIT License below, not to
-the `LICENSE` files in this repository. jtLab's own code in these files is also available under that license.
+The following files contain the notice `@license MIT` or `@license MIT (see 'LICENSE' file)`. It refers to the MIT
+License below, not to the `LICENSE` files in this repository. jtLab's own code in these files is also available under that license.
 
+- `packages/scratch-vm/src/extensions/jtmicrobit/*.js`
 - `packages/scratch-vm/src/extensions/scratch3_jthttp/index.js`
 - `packages/scratch-vm/src/extensions/scratch3_jtmesh/index.js`
+- `packages/scratch-vm/src/extensions/scratch3_jtmicrobituart/index.js`
 - `packages/scratch-vm/src/extensions/scratch3_jttello/index.js`
 - `packages/scratch-vm/src/extensions/scratch3_jtv2microbit/index.js`
 - `packages/scratch-vm/src/io/helper.js`

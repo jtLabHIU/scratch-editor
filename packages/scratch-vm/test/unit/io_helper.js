@@ -66,6 +66,34 @@ test('helper connection lifecycle', async suite => {
         }
     });
 
+    await suite.test('only a local page connects', async t => {
+        const original = Object.getOwnPropertyDescriptor(globalThis, 'location');
+        t.teardown(() => {
+            delete globalThis.location;
+            if (original) Object.defineProperty(globalThis, 'location', original);
+        });
+        for (const [url, connects] of [
+            ['http://localhost:8601/', true],
+            ['http://127.0.0.1:8601/', true],
+            ['http://[::1]:8601/', true],
+            ['file:///C:/jtS3H/index.html', true],
+            ['https://jtlabhiu.github.io/jtBrickTiles/', false],
+            ['http://192.168.137.1/', false],
+            ['https://localhost.example.com/', false]
+        ]) {
+            Object.defineProperty(globalThis, 'location', {value: new URL(url), configurable: true});
+            const count = MockWebSocket.instances.length;
+            const helper = new Helper({});
+            t.equal(MockWebSocket.instances.length - count, connects ? 1 : 0, url);
+            if (!connects) {
+                t.equal(await helper.open(), false);
+                t.equal(helper._reconnectTimer, null, 'it does not try again');
+                t.equal(await helper.request('status'), false);
+            }
+            helper.close();
+        }
+    });
+
     await suite.test('variables and broadcasts are sent only while Mesh is active', async t => {
         const helper = new Helper({});
         t.teardown(() => helper.close());
