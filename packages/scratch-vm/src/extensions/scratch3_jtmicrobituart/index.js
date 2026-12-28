@@ -2,17 +2,17 @@
  * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H or a USB cable
  *      scratch3_jtmicrobituart/index.js
  * @module scratch-vm/src/extension/scratch3_jtmicrobituart
- * @version 0.2.0+261227b
+ * @version 0.2.0+261228a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
  *
- * The micro:bit runs the jtBrickTiles micro:bit (UART) program (in jtS3H, microbit/jtbricktiles-uart),
+ * The micro:bit runs the jtBrickTiles micro:bit (UART) program (in pxt-jtbricktiles, microbit/jtbricktiles-uart),
  * which runs MakeCode functions for the commands that jtS3H sends over the Bluetooth UART
  * service and reports buttons, gestures and touches as events. A command block returns
  * when the micro:bit has finished it, such as a scrolled text or a tone.
  * The micro:bit V1 has too little memory left with Bluetooth for the events and the music,
- * so its program (main-v1.ts) has neither; the extension polls its state for the hats instead,
+ * so its program has neither; the extension polls its state for the hats instead,
  * shows a text of up to 20 characters instead of 50, and sends one command at a time with a pause.
  * It also refuses the light sensor and the compass on a V1, which stop it with error 020, and the pin
  * touches, which hang it after some hundred commands.
@@ -96,7 +96,7 @@ const TOUCH_PINS = [0, 1, 2];
 const MESSAGES = {
     notConnected: 'micro:bitに接続していません。',
     noProgram: 'micro:bit (UART)のプログラムが書き込まれていません。' +
-        'jtS3Hの microbit/jtbricktiles-uart のプログラムをMakeCodeでhexにして書き込んでください。',
+        'jtS3Hのフォルダーの microbit/jtbricktiles-uart にあるhexを書き込んでください。',
     v2Only: 'このブロックはmicro:bit V2だけで使えます。',
     badPin: '使えない端子です。',
     usbOnly: 'メッセージは、USBで接続したmicro:bitとだけやりとりできます。',
