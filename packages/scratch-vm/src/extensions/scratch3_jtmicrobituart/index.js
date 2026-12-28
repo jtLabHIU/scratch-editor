@@ -2,7 +2,7 @@
  * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H or a USB cable
  *      scratch3_jtmicrobituart/index.js
  * @module scratch-vm/src/extension/scratch3_jtmicrobituart
- * @version 0.2.0+261228a
+ * @version 0.2.0+261228b
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
@@ -96,7 +96,7 @@ const TOUCH_PINS = [0, 1, 2];
 const MESSAGES = {
     notConnected: 'micro:bitに接続していません。',
     noProgram: 'micro:bit (UART)のプログラムが書き込まれていません。' +
-        'jtS3Hのフォルダーの microbit/jtbricktiles-uart にあるhexを書き込んでください。',
+        'jtBrickTilesのフォルダーの microbit/jtbricktiles-uart にあるhexを書き込んでください。',
     v2Only: 'このブロックはmicro:bit V2だけで使えます。',
     badPin: '使えない端子です。',
     usbOnly: 'メッセージは、USBで接続したmicro:bitとだけやりとりできます。',
