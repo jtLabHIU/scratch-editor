@@ -16,6 +16,7 @@ See [LICENSE](LICENSE). See [TRADEMARK](TRADEMARK) for the Scratch trademarks.
 The following files contain the notice `@license MIT` or `@license MIT (see 'LICENSE' file)`. It refers to the MIT
 License below, not to the `LICENSE` files in this repository. jtLab's own code in these files is also available under that license.
 
+- `packages/scratch-gui/src/playground/notice.js`
 - `packages/scratch-vm/src/extensions/jtmicrobit/*.js`
 - `packages/scratch-vm/src/extensions/scratch3_jthttp/index.js`
 - `packages/scratch-vm/src/extensions/scratch3_jtmesh/index.js`

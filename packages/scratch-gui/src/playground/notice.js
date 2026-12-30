@@ -15,13 +15,15 @@ const PUBLIC_PAGE = 'https://jtlabhiu.github.io/jtBrickTiles/';
  * @param {string} pathname the path of the editor
  * @returns {string} the parent page of a published editor, or the public page for a local one
  */
-const getDetailsURL = (pathname) => (/\/editor\/(index\.html)?$/.test(pathname) ? '../' : PUBLIC_PAGE);
+const getDetailsURL = function (pathname) {
+    return /\/editor\/(index\.html)?$/.test(pathname) ? '../' : PUBLIC_PAGE;
+};
 
 /**
  * show the notice along the bottom of the window until it is closed; it comes back every time the editor opens
  * @param {HTMLElement} appTarget the element of the editor, which makes room for the notice
  */
-const showNotice = (appTarget) => {
+const showNotice = function (appTarget) {
     const notice = document.createElement('div');
     notice.className = styles.notice;
     notice.lang = 'ja';
