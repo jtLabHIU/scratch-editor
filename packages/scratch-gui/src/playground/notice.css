@@ -8,11 +8,15 @@ $notice-height: 20px;
     min-height: calc(640px - $notice-height);
 }
 
-/* Stay at the bottom of the window even when the window is lower than the minimum height. */
+/*
+    Stay at the bottom of the window even when the window is lower than the minimum height.
+    The z-index is above the blocks, the add buttons and the monitors of the editor (up to 49 in css/z-index.css),
+    which reach under the notice in such a window, and below the modals and the full screen stage.
+*/
 .notice {
     position: sticky;
     bottom: 0;
-    z-index: 1;
+    z-index: 50;
     display: flex;
     justify-content: center;
     gap: 1rem;
