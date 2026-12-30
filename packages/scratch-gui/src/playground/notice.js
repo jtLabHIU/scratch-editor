@@ -11,19 +11,49 @@ import styles from './notice.css';
 const PUBLIC_PAGE = 'https://jtlabhiu.github.io/jtBrickTiles/';
 
 /**
+ * tell a published editor, which has the front page as its parent, from a local one
+ * @param {string} pathname the path of the editor
+ * @returns {boolean} true if the editor is a published one
+ */
+const isPublished = function (pathname) {
+    return /\/editor\/(index\.html)?$/.test(pathname);
+};
+
+/**
  * find the page that describes jtBrickTiles
  * @param {string} pathname the path of the editor
  * @returns {string} the parent page of a published editor, or the public page for a local one
  */
 const getDetailsURL = function (pathname) {
-    return /\/editor\/(index\.html)?$/.test(pathname) ? '../' : PUBLIC_PAGE;
+    return isPublished(pathname) ? '../' : PUBLIC_PAGE;
 };
 
 /**
- * show the notice along the bottom of the window until it is closed; it comes back every time the editor opens
+ * check whether the user came from the front page, which has just shown the same notice
+ * @param {string} editorURL the URL of the editor
+ * @param {string} referrer the URL of the previous page, or an empty string if it is unknown
+ * @returns {boolean} true only if the previous page is surely the front page of this published editor
+ */
+const isFromFrontPage = function (editorURL, referrer) {
+    try {
+        const frontPage = new URL('../', editorURL);
+        const previous = new URL(referrer);
+        return isPublished(new URL(editorURL).pathname) &&
+            previous.origin === frontPage.origin &&
+            previous.pathname.replace(/\/index\.html$/, '/') === frontPage.pathname;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * show the notice along the bottom of the window until it is closed; it comes back every time the editor opens,
+ * except from the front page
  * @param {HTMLElement} appTarget the element of the editor, which makes room for the notice
  */
 const showNotice = function (appTarget) {
+    if (isFromFrontPage(window.location.href, document.referrer)) return;
+
     const notice = document.createElement('div');
     notice.className = styles.notice;
     notice.lang = 'ja';
@@ -58,5 +88,6 @@ const showNotice = function (appTarget) {
 
 export {
     showNotice as default,
-    getDetailsURL
+    getDetailsURL,
+    isFromFrontPage
 };
