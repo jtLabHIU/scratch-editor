@@ -1,0 +1,41 @@
+@import "../css/colors.css";
+
+$notice-height: 20px;
+
+/* The editor and the notice together keep the minimum height of index.css. */
+.app-with-notice {
+    height: calc(100% - $notice-height);
+    min-height: calc(640px - $notice-height);
+}
+
+/*
+    Stay at the bottom of the window even when the window is lower than the minimum height.
+    The z-index is above the blocks, the add buttons and the monitors of the editor (up to 49 in css/z-index.css),
+    which reach under the notice in such a window, and below the modals and the full screen stage.
+*/
+.notice {
+    position: sticky;
+    bottom: 0;
+    z-index: 50;
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+    height: $notice-height;
+    line-height: $notice-height;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 0.6875rem;
+    white-space: nowrap;
+    color: $text-primary;
+    background-color: $ui-primary;
+}
+
+.action {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-weight: bold;
+    color: $looks-secondary-dark;
+    text-decoration: underline;
+    cursor: pointer;
+}
