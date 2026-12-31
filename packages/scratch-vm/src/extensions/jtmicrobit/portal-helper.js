@@ -11,6 +11,9 @@
 
 const Portal = require('./portal');
 
+/** how long to wait for a jtS3H that is being connected; one on this computer answers at once (ms) */
+const OPEN_TIMEOUT = 1000;
+
 /**
  * a micro:bit through jtS3H
  */
@@ -30,6 +33,20 @@ class HelperPortal extends Portal {
 
     get failedMessage () {
         return 'jtS3Hとの通信に失敗しました。jtS3Hが起動しているか確認してください。';
+    }
+
+    /**
+     * @returns {Promise<boolean>} whether jtS3H is running and accepts this page
+     */
+    isAvailable () {
+        if (this._helper.isOpen()) return Promise.resolve(true);
+        return new Promise(resolve => {
+            const timer = setTimeout(() => resolve(false), OPEN_TIMEOUT);
+            this._helper.open().then(connected => {
+                clearTimeout(timer);
+                resolve(connected);
+            });
+        });
     }
 
     /**

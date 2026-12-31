@@ -1,8 +1,8 @@
 /**
- * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H or a USB cable
+ * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H, Bluetooth or a USB cable
  *      scratch3_jtmicrobituart/index.js
  * @module scratch-vm/src/extension/scratch3_jtmicrobituart
- * @version 0.2.0+261228b
+ * @version 0.3.0+261231a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
@@ -17,6 +17,9 @@
  * It also refuses the light sensor and the compass on a V1, which stop it with error 020, and the pin
  * touches, which hang it after some hundred commands.
  *
+ * The connect block goes through jtS3H when it is running. Otherwise the browser itself connects to the same
+ * program over Bluetooth (Web Bluetooth), with the same limits on a V1.
+ *
  * On a USB cable (Web Serial, without jtS3H), the micro:bit runs the user's own program with the
  * jtBrickTiles extension of MakeCode (pxt-jtbricktiles), which also exchanges messages with the user's program.
  * Without Bluetooth, a V1 has the memory for the events, the light sensor, the compass, the pin
@@ -28,9 +31,10 @@ const BlockType = require('../../extension-support/block-type');
 const Cast = require('../../util/cast');
 const {
     blockIconURI, menuIconURI, CONNECT_TIMEOUT, FRAME_INTERVAL, STATUS_INTERVAL, ICONS, ARROWS,
-    isLinkUp, menuItems, decodeVersion, deviceName
+    isLinkUp, menuItems, decodeVersion, deviceName, isDesktop
 } = require('../jtmicrobit/common');
 const HelperPortal = require('../jtmicrobit/portal-helper');
+const BluetoothPortal = require('../jtmicrobit/portal-bluetooth');
 const SerialPortal = require('../jtmicrobit/portal-serial');
 const CommandQueue = require('../jtmicrobit/command-queue');
 
@@ -165,6 +169,7 @@ class Scratch3jtmicrobituart {
         this.runtime = runtime;
 
         this._helperPortal = new HelperPortal(this.runtime.ioDevices.helper);
+        this._bluetoothPortal = new BluetoothPortal();
         this._serialPortal = new SerialPortal();
         /**
          * The portal in use, chosen by the connect block that ran last
@@ -172,6 +177,8 @@ class Scratch3jtmicrobituart {
          */
         this._portal = this._helperPortal;
         this._connectionGeneration = this._portal.generation;
+        // Counts the connect and disconnect blocks, so that a newer one stops one that has not chosen its portal.
+        this._attempt = 0;
 
         /** V1: the commands to the micro:bit, one at a time with a pause; cleared on a disconnect */
         this._queue = new CommandQueue({pause: COMMAND_PAUSE_V1});
@@ -235,7 +242,7 @@ class Scratch3jtmicrobituart {
         const old = this._portal;
         if (portal === old) return Promise.resolve();
         // Without a connection, jtS3H may not even be running.
-        const left = (this._connected || old === this._serialPortal) ? old.disconnect() : Promise.resolve();
+        const left = (this._connected || old !== this._helperPortal) ? old.disconnect() : Promise.resolve();
         this._portal = portal;
         this._connectionGeneration = portal.generation;
         this._resetDevice();
@@ -470,13 +477,33 @@ class Scratch3jtmicrobituart {
         return this._query(line, message => message === '1', false);
     }
 
+    /**
+     * connect over Bluetooth: through jtS3H when it is running, or else from the browser itself
+     * @param {object} args the arguments of the block
+     * @returns {Promise<string>} the message for the response reporter
+     */
     connect (args) {
         this._syncConnection();
-        const name = deviceName(Cast.toString(args.NAME));
+        const attempt = ++this._attempt;
+        const name = Cast.toString(args.NAME);
+        return this._helperPortal.isAvailable().then(available => {
+            if (attempt !== this._attempt) return this._lastMessage;
+            if (available || isDesktop()) return this._connectHelper(deviceName(name));
+            return this._connectDirect(this._bluetoothPortal, name);
+        });
+    }
+
+    /**
+     * connect through jtS3H
+     * @param {string} name advertisement name
+     * @returns {Promise<string>} the message for the response reporter
+     */
+    _connectHelper (name) {
+        this._syncConnection();
         const portal = this._helperPortal;
         const left = this._usePortal(portal);
         const generation = this._connectionGeneration;
-        // The block for USB ran in the meantime: leave the micro:bit of this one.
+        // Another connection has begun in the meantime: leave the micro:bit of this one.
         const replaced = () => portal.disconnect().then(() => this._lastMessage);
         return left
             .then(() => portal.disconnect())
@@ -528,45 +555,59 @@ class Scratch3jtmicrobituart {
      */
     _begin (version, generation) {
         this._version = version;
-        this._lastMessage = `${this._name} (${version || 'unknown'}) に接続しました。`;
+        const from = this._portal === this._bluetoothPortal ? 'ブラウザから直接' : '';
+        this._lastMessage = `${this._name} (${version || 'unknown'}) に${from}接続しました。`;
         this._startPolling(generation);
         return this._lastMessage;
     }
 
     connectUsb (args) {
+        this._attempt++;
+        return this._connectDirect(this._serialPortal, Cast.toString(args.NAME));
+    }
+
+    /**
+     * connect from the browser itself, without jtS3H
+     * @param {import('../jtmicrobit/portal-direct').DirectPortal} portal the portal to use
+     * @param {string} fullName the five letters, also as a part of the advertisement name, or ''
+     * @returns {Promise<string>} the message for the response reporter
+     */
+    _connectDirect (portal, fullName) {
         this._syncConnection();
-        const portal = this._serialPortal;
-        // The five letters, also from the full name.
-        const name = Cast.toString(args.NAME).replace(/^.*\[(.*)\]\s*$/, '$1');
+        const name = fullName.replace(/^.*\[(.*)\]\s*$/, '$1');
         const left = this._usePortal(portal);
         const generation = this._connectionGeneration;
         // The portal closes the last connection first.
         this._resetDevice();
         return left.then(() => {
-            // The block for jtS3H ran in the meantime.
+            // Another connection has begun in the meantime.
             if (this._portal !== portal) return this._lastMessage;
-            return portal.connect(name).then(response => this._beginUsb(response, generation));
+            return portal.connect(name).then(response => this._beginDirect(portal, response, generation));
         });
     }
 
     /**
-     * start using the micro:bit on the USB cable
+     * start using the micro:bit that the browser has connected
+     * @param {import('../jtmicrobit/portal-direct').DirectPortal} portal the portal of the micro:bit
      * @param {{result: boolean, message: string}} response the response of the portal to connect()
      * @param {number} generation the generation of the portal at the start
      * @returns {(string|Promise<string>)} the message for the response reporter
      */
-    _beginUsb (response, generation) {
-        // The block for jtS3H ran in the meantime: do not leave the port open.
-        if (!this._usb) return this._serialPortal.disconnect().then(() => this._lastMessage);
+    _beginDirect (portal, response, generation) {
+        // Another connection has begun in the meantime: do not leave this one open.
+        if (this._portal !== portal) return portal.disconnect().then(() => this._lastMessage);
         if (!response.result) return this._fail(response);
         const {name, version} = JSON.parse(response.message);
         this._connected = true;
         this._name = deviceName(name);
+        // A V1 over Bluetooth needs a pause after the reply that the portal has just received.
+        this._queue.run(() => Promise.resolve());
         return this._begin(version, generation);
     }
 
     disconnect () {
         this._syncConnection();
+        this._attempt++;
         return this._portal.disconnect().then(response => {
             this._resetDevice();
             this._lastMessage = response.result ? 'micro:bitとの接続を切りました。' : describeError(response.message);

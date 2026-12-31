@@ -12,7 +12,7 @@
  * a click or a key. A port chosen before is used again without asking.
  */
 
-const Portal = require('./portal');
+const {DirectPortal, MESSAGES, failure} = require('./portal-direct');
 const UartLines = require('./uart-lines');
 
 /** the USB vendor ID of the interface chip of the micro:bit */
@@ -25,29 +25,15 @@ const BUFFER_SIZE = 4096;
  * still be allowed to ask for a port after this
  */
 const HELLO_TIMEOUT = 3000;
-/** the reply of "hi": the protocol version and the version of the micro:bit */
-const PROGRAM_PATTERN = /^jtBrickTiles-uart \d+ (V\d)$/;
-/** the start of the reply of a program made before jtBrickTiles got its name */
-const OLD_PROGRAM_NAME = 'jtScratch-uart ';
 
-const MESSAGES = {
+const TEXTS = {
     unsupported: 'このブラウザではUSBで接続できません。ChromeかEdgeを使ってください。',
     canceled: 'micro:bitが選ばれませんでした。',
     needClick: 'micro:bitを選ぶ画面を出せませんでした。接続するブロックをクリックしてください。',
     busy: 'micro:bitのUSBを開けませんでした。MakeCodeなど、micro:bitを使っているほかのタブやアプリを閉じてください。',
     noProgram: 'micro:bitから返事がありません。jtBrickTilesの拡張機能を使ったプログラムを書き込んでください。',
-    oldProgram: 'micro:bitのプログラムが古いため接続できません。MakeCodeでjtBrickTilesの拡張機能を使って作り直し、書き込んでください。',
-    interrupted: 'micro:bitへの接続を中止しました。',
-    lost: 'micro:bitとの接続が切れました。',
-    notConnected: 'micro:bitに接続していません。'
+    oldProgram: 'micro:bitのプログラムが古いため接続できません。MakeCodeでjtBrickTilesの拡張機能を使って作り直し、書き込んでください。'
 };
-
-/**
- * a failure to show to the user
- * @param {string} message the reason
- * @returns {Error} the error, marked as made here
- */
-const failure = message => Object.assign(new Error(message), {forUser: true});
 
 /**
  * one open port, from open() to close()
@@ -81,7 +67,7 @@ class SerialSession {
             await this.port.open({baudRate: BAUD_RATE, bufferSize: BUFFER_SIZE});
         } catch {
             this.lines.close(MESSAGES.notConnected);
-            throw failure(MESSAGES.busy);
+            throw failure(TEXTS.busy);
         }
         this.port.addEventListener('disconnect', this._handleDisconnect);
         this._writer = this.port.writable.getWriter();
@@ -95,15 +81,11 @@ class SerialSession {
      * @param {number} timeout ms for each question
      */
     async greet (timeout) {
-        const hello = await this.lines.request('hi', {repeatable: true, timeout});
-        const [, version] = PROGRAM_PATTERN.exec(hello.message) || [];
-        if (!hello.result || !version) {
-            const old = this.lines.oldProgram || (hello.result && hello.message.startsWith(OLD_PROGRAM_NAME));
-            throw failure(old ? MESSAGES.oldProgram : MESSAGES.noProgram);
-        }
+        const {program, version, old} = await this.lines.hello(timeout);
+        if (!version) throw failure(old ? TEXTS.oldProgram : TEXTS.noProgram);
         const name = await this.lines.request('dn', {repeatable: true, timeout});
-        if (!name.result) throw failure(MESSAGES.noProgram);
-        this.program = hello.message;
+        if (!name.result) throw failure(TEXTS.noProgram);
+        this.program = program;
         this.version = version;
         this.name = name.message;
     }
@@ -169,7 +151,7 @@ class SerialSession {
 /**
  * a micro:bit on a USB cable
  */
-class SerialPortal extends Portal {
+class SerialPortal extends DirectPortal {
     /**
      * @param {?Serial} [serial] Web Serial; null where the browser does not have it
      * @param {object} [options] for tests
@@ -184,15 +166,16 @@ class SerialPortal extends Portal {
         this._serial = serial;
         this._helloTimeout = helloTimeout;
         this._linesOptions = lines;
-        this._session = null;
-        // The last session, which may still be closing its port.
-        this._lastSession = null;
-        // The connect() in progress, or the last one.
-        this._connecting = Promise.resolve();
         // The names of the micro:bits found so far, by port.
         this._names = new WeakMap();
-        // Counts connect() and disconnect(), so that a newer one stops a connect() in progress.
-        this._attempt = 0;
+    }
+
+    get available () {
+        return Boolean(this._serial);
+    }
+
+    get unsupportedMessage () {
+        return TEXTS.unsupported;
     }
 
     /**
@@ -239,7 +222,7 @@ class SerialPortal extends Portal {
         try {
             return await this._serial.requestPort({filters: [{usbVendorId: USB_VENDOR_ID}]});
         } catch (error) {
-            throw failure(error.name === 'SecurityError' ? MESSAGES.needClick : MESSAGES.canceled);
+            throw failure(error.name === 'SecurityError' ? TEXTS.needClick : TEXTS.canceled);
         }
     }
 
@@ -264,76 +247,6 @@ class SerialPortal extends Portal {
             throw failure(`選ばれたmicro:bitは [${session.name}] です。[${name}] を選んでください。`);
         }
         return session;
-    }
-
-    /**
-     * connect to a micro:bit; the time that the user takes to choose one is not limited
-     * @param {string} name the five letters, such as "zetit", or '' for any micro:bit
-     * @returns {Promise<{result: boolean, message: string}>} JSON {name, version, program}
-     */
-    connect (name) {
-        const attempt = ++this._attempt;
-        // A connect() that is still going on gives up first, so that two never open the same port.
-        this._connecting = this._connecting.then(() => this._connect(String(name).trim(), attempt));
-        return this._connecting;
-    }
-
-    async _connect (name, attempt) {
-        const check = () => {
-            if (attempt !== this._attempt) throw failure(MESSAGES.interrupted);
-        };
-        if (!this._serial) return {result: false, message: MESSAGES.unsupported};
-        try {
-            check();
-            await this._closeSession();
-            const session = await this._open(name, check);
-            if (attempt !== this._attempt) {
-                await session.close();
-                check();
-            }
-            if (session.closed) throw failure(MESSAGES.lost);
-            this._session = this._lastSession = session;
-            const {version, program} = session;
-            return {result: true, message: JSON.stringify({name: session.name, version, program})};
-        } catch (error) {
-            return {result: false, message: error.forUser ? error.message : this.failedMessage};
-        }
-    }
-
-    // Close the port and wait until it can be opened again, also after it was lost.
-    async _closeSession () {
-        const connected = Boolean(this._session);
-        this._session = null;
-        if (this._lastSession) await this._lastSession.close();
-        return connected;
-    }
-
-    async disconnect () {
-        this._attempt++;
-        return {result: true, message: await this._closeSession() ? 'disconnected' : 'not connected'};
-    }
-
-    status () {
-        const name = this._session ? this._session.name : null;
-        return Promise.resolve({result: true, message: JSON.stringify({connected: Boolean(name), name})});
-    }
-
-    _request (line, options) {
-        if (!this._session) return Promise.resolve({result: false, message: MESSAGES.notConnected});
-        return this._session.lines.request(line, options);
-    }
-
-    uart (line, timeout = null) {
-        return this._request(line, {timeout});
-    }
-
-    uartRead (line, timeout = null) {
-        return this._request(line, {repeatable: true, timeout});
-    }
-
-    uartEvents () {
-        const events = this._session ? this._session.lines.takeEvents() : [];
-        return Promise.resolve({result: true, message: JSON.stringify(events)});
     }
 }
 

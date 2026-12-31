@@ -131,6 +131,13 @@ const deviceName = function (id) {
     return name.startsWith(NAME_PREFIX) ? name : `${NAME_PREFIX} [${name}]`;
 };
 
+/**
+ * @returns {boolean} whether this is Scratch Desktop, which cancels every choice of a micro:bit of Web Bluetooth
+ */
+const isDesktop = function () {
+    return typeof navigator !== 'undefined' && /\bElectron\//.test(navigator.userAgent);
+};
+
 module.exports = {
     blockIconURI,
     menuIconURI,
@@ -143,5 +150,6 @@ module.exports = {
     isLinkUp,
     menuItems,
     decodeVersion,
-    deviceName
+    deviceName,
+    isDesktop
 };

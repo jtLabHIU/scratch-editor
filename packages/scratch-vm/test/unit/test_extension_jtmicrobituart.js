@@ -1,7 +1,9 @@
 const tap = require('tap');
 const Extension = require('../../src/extensions/scratch3_jtmicrobituart');
 const SerialPortal = require('../../src/extensions/jtmicrobit/portal-serial');
+const BluetoothPortal = require('../../src/extensions/jtmicrobit/portal-bluetooth');
 const {MockPort, createSerial} = require('../fixtures/mock-serial');
+const {MockMicrobit, createBluetooth} = require('../fixtures/mock-bluetooth');
 
 const MODEL_V1 = Buffer.from('BBC micro:bit').toString('hex');
 const MODEL_V2 = Buffer.from('BBC micro:bit V2.0').toString('hex');
@@ -13,6 +15,9 @@ const createHelper = handler => {
     const helper = {
         connectionGeneration: 1,
         requests: [],
+        running: true,
+        isOpen: () => helper.running,
+        open: () => Promise.resolve(helper.running),
         request (message, target, type, timeout) {
             helper.requests.push({message, target, type, timeout});
             return Promise.resolve(handler(message));
@@ -455,4 +460,78 @@ tap.test('each connect block leaves the micro:bit of the other', async t => {
     await wait(100);
     t.match(extension.lastResponse(), /pogot/, 'the stopped connection changes nothing');
     t.equal(port.readable, null);
+});
+
+// An extension with a micro:bit that the browser can reach over Bluetooth.
+const createBluetoothExtension = (t, device = {}) => {
+    const context = createExtension(t, {});
+    context.device = new MockMicrobit(device);
+    context.bluetooth = createBluetooth({choice: context.device});
+    context.extension._bluetoothPortal = new BluetoothPortal(context.bluetooth, {helloTimeout: 150});
+    t.teardown(() => context.extension._bluetoothPortal.disconnect());
+    return context;
+};
+
+tap.test('the connect block uses jtS3H when it runs, and the browser itself otherwise', async t => {
+    const {extension, helper, bluetooth, device} = createBluetoothExtension(t);
+    await extension.connect({NAME: 'zetit'});
+    t.equal(bluetooth.requests.length, 0);
+    t.equal(extension.lastResponse(), 'BBC micro:bit [zetit] (V2) に接続しました。');
+    helper.running = false;
+    helper.requests.length = 0;
+    helper.connectionGeneration++;
+    t.type(await extension.connect({NAME: 'zetit'}), 'undefined');
+    t.equal(extension.lastResponse(), 'BBC micro:bit [zetit] (V2) にブラウザから直接接続しました。');
+    t.equal(extension.getVersion(), 'V2');
+    t.equal(await extension.getTemperature(), 25);
+    await extension.sendMessage({TEXT: 'hello'});
+    t.match(extension.lastResponse(), /USB/);
+    t.same(sent(helper), []);
+    // Once jtS3H runs, it takes over.
+    helper.running = true;
+    await extension.connect({NAME: 'zetit'});
+    t.equal(device.gatt.connected, false, 'the browser leaves the micro:bit first');
+    t.equal(extension.lastResponse(), 'BBC micro:bit [zetit] (V2) に接続しました。');
+});
+
+tap.test('events and a lost link over Bluetooth from the browser', async t => {
+    const {extension, helper, hats, device} = createBluetoothExtension(t);
+    helper.running = false;
+    await extension.connect({NAME: ''});
+    device.send('!b A\n');
+    await wait(100);
+    t.same(hats[0], ['jtmicrobituart_whenButtonPressed', {BUTTON: 'A'}]);
+    device.drop();
+    await wait(1200);
+    t.equal(extension.isConnected(), false);
+    t.match(extension.lastResponse(), /切れました/);
+});
+
+tap.test('a V1 over Bluetooth from the browser has the same limits as through jtS3H', async t => {
+    const {extension, helper, device} = createBluetoothExtension(t, {program: 'jtBrickTiles-uart 4 V1'});
+    helper.running = false;
+    await extension.connect({NAME: ''});
+    const start = Date.now();
+    await extension.plot({X: 1, Y: 1});
+    t.ok(Date.now() - start >= 25, 'a pause comes after the first reply');
+    t.equal(extension.getLightLevel(), '');
+    t.match(extension.lastResponse(), /V2だけ/);
+    await extension.displayText({TEXT: 'x'.repeat(60)});
+    t.equal(device.ran.at(-1), `t ${'x'.repeat(20)}`);
+});
+
+tap.test('without jtS3H and Web Bluetooth, the connect block tells what to do', async t => {
+    const {extension, helper} = createExtension(t, {});
+    helper.running = false;
+    await extension.connect({NAME: 'zetit'});
+    t.equal(extension.isConnected(), false);
+    t.match(extension.lastResponse(), /jtS3Hを起動するか、ChromeかEdge/);
+});
+
+tap.test('a disconnect stops a connect block that still looks for jtS3H', async t => {
+    const {extension, helper, bluetooth} = createBluetoothExtension(t);
+    helper.running = false;
+    await Promise.all([extension.connect({NAME: 'zetit'}), extension.disconnect()]);
+    t.equal(extension.isConnected(), false);
+    t.equal(bluetooth.requests.length, 0);
 });

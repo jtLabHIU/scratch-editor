@@ -17,12 +17,19 @@
  * "<ID>*<check> <command>" or "!b*<check> A", and both sides ignore a line whose check does not match.
  * This needs protocol version 4 or later: the program answers "hi" with "jtBrickTiles-uart 4 V2", that is, the
  * protocol version and the version of the micro:bit.
+ *
+ * Over Bluetooth, nothing is lost and the program of the V1 supports neither of them, so a portal can turn off
+ * the check and the repetition.
  */
 
 /** a line of the program holds up to 61 bytes, including the ID, the check and the newline */
 const MAX_LINE = 61;
 /** the notice of a program that has started; it has no check, since nobody has talked to it yet */
 const START_NOTICE = 's jtBrickTiles-uart ';
+/** the reply of "hi": the protocol version and the version of the micro:bit */
+const PROGRAM_PATTERN = /^jtBrickTiles-uart \d+ (V\d)$/;
+/** the start of the reply of a program made before jtBrickTiles got its name */
+const OLD_PROGRAM_NAME = 'jtScratch-uart ';
 /** the oldest events are dropped when nobody takes them */
 const MAX_EVENTS = 64;
 /** characters to keep without a newline; more than this is not a line of the program */
@@ -82,11 +89,14 @@ const removeCheck = function (line) {
 class UartLines {
     /**
      * @param {function(string): void} send sends text to the micro:bit
-     * @param {object} [options] for tests
-     * @param {number[]} [options.resendDelays] ms before each repetition; the last one repeats
+     * @param {object} [options] how the lines are sent
+     * @param {boolean} [options.check] whether the lines carry a check
+     * @param {number[]} [options.resendDelays] ms before each repetition; the last one repeats, and none
+     * means that a line is sent once
      */
-    constructor (send, {resendDelays = RESEND_DELAYS} = {}) {
+    constructor (send, {check: hasCheck = true, resendDelays = RESEND_DELAYS} = {}) {
         this._send = send;
+        this._hasCheck = hasCheck;
         this._resendDelays = resendDelays;
         this._waiting = new Map();
         this._events = [];
@@ -117,7 +127,7 @@ class UartLines {
             this._addEvent(text.slice(1));
             return;
         }
-        const line = removeCheck(text);
+        const line = this._hasCheck ? removeCheck(text) : text;
         if (line === null) {
             this._noteOldProgram(text);
             return;
@@ -170,9 +180,10 @@ class UartLines {
         if (this._closedReason !== null) return fail(this._closedReason);
         if (!/^[\x20-\x7e]+$/.test(body)) return fail('A UART command must be one line of ASCII characters.');
         const id = String(this._nextID);
-        const line = `${addCheck(`${id} ${body}`)}\n`;
+        const plain = `${id} ${body}`;
+        const line = `${this._hasCheck ? addCheck(plain) : plain}\n`;
         if (line.length > MAX_LINE) {
-            return fail(`A UART command must fit in ${MAX_LINE} bytes with its number and check: ${body}`);
+            return fail(`A UART command must fit in ${MAX_LINE} bytes with its number: ${body}`);
         }
         this._nextID = this._nextID >= LAST_ID ? FIRST_ID : this._nextID + 1;
         return new Promise(resolve => {
@@ -190,6 +201,7 @@ class UartLines {
                 timeout === null ? REPLY_TIMEOUT : timeout
             );
             const resendLater = () => {
+                if (this._resendDelays.length === 0) return;
                 const delay = this._resendDelays[Math.min(resends, this._resendDelays.length - 1)] +
                     (Math.random() * RESEND_JITTER);
                 resendTimer = setTimeout(() => {
@@ -203,6 +215,19 @@ class UartLines {
             resendLater();
             this._send(line);
         });
+    }
+
+    /**
+     * ask the program for its versions
+     * @param {number} timeout ms
+     * @returns {Promise<{program: string, version: ?string, old: boolean}>} its answer, 'V1' or 'V2', and
+     * whether the program is too old; version is null for a program that is not known, or without an answer
+     */
+    async hello (timeout) {
+        const {result, message} = await this.request('hi', {repeatable: true, timeout});
+        const [, version = null] = (result && PROGRAM_PATTERN.exec(message)) || [];
+        const old = !version && Boolean(this.oldProgram || (result && message.startsWith(OLD_PROGRAM_NAME)));
+        return {program: message, version, old};
     }
 
     /**
