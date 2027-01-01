@@ -178,6 +178,7 @@ test('load jtV2microbit separately from jtMesh', async t => {
 test('load micro:bit (UART) next to micro:bit (GATT)', async t => {
     const vm = new VirtualMachine();
     const requests = [];
+    vm.runtime.ioDevices.helper.isOpen = () => true;
     vm.runtime.ioDevices.helper.request = (...args) => {
         requests.push(args);
         return Promise.resolve({commID: requests.length, result: false, message: 'Device not found'});
