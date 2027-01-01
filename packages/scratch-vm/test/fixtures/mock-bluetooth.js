@@ -37,6 +37,8 @@ class MockMicrobit extends EventTarget {
         this.notifying = false;
         // Lose the link during this many connections.
         this.failures = 0;
+        // Each connection waits for this.
+        this.gate = null;
         // Return false to give no reply, or a string to change it.
         this.reply = null;
         this._busy = false;
@@ -49,6 +51,7 @@ class MockMicrobit extends EventTarget {
                 device.connects++;
                 if (!device.reachable) return new Promise(() => {});
                 await later();
+                await device.gate;
                 device._linked = device.gatt.connected = true;
                 return device.gatt;
             },

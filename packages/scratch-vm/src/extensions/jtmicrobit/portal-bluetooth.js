@@ -285,11 +285,32 @@ class BluetoothPortal extends DirectPortal {
     uartRead (line, timeout = null) {
         const session = this._session;
         const reply = super.uartRead(line, timeout);
-        if (session) {
-            const timer = setTimeout(() => this._checkStall(session), this._stallAfter);
-            reply.then(() => clearTimeout(timer));
-        }
+        if (session) this._watchStall(session, reply);
         return reply;
+    }
+
+    /**
+     * look for a stop until a read ends. Something else may come after the read and only then may the
+     * sending stop, so one look is not enough.
+     * @param {BluetoothSession} session the session of the read
+     * @param {Promise} reply settles when the read ends
+     */
+    _watchStall (session, reply) {
+        let timer = null;
+        let waiting = true;
+        const lookAfter = delay => {
+            timer = setTimeout(async () => {
+                await this._checkStall(session);
+                if (!waiting || this._session !== session) return;
+                const rest = session.received + this._stallAfter - Date.now();
+                lookAfter(rest > 0 ? rest : this._stallAfter);
+            }, delay);
+        };
+        lookAfter(this._stallAfter);
+        reply.then(() => {
+            waiting = false;
+            clearTimeout(timer);
+        });
     }
 
     /**

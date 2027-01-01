@@ -156,10 +156,16 @@ tap.test('a lost link fails the commands and is seen in the status', async t => 
 tap.test('a micro:bit that stopped sending is connected again', async t => {
     const {portal, device} = await connected();
     device.reply = () => (device.connects < 2 ? false : null) ?? true;
+    // Hold the new connection, which would be over before it is seen.
+    let release = null;
+    device.gate = new Promise(resolve => {
+        release = resolve;
+    });
     const read = portal.uartRead('tm');
     const command = portal.uart('t hello');
     t.ok(await until(() => portal._recovering));
     t.equal(await isConnected(portal), true, 'the extension keeps it');
+    release();
     t.match((await read).message, /つなぎ直しました/);
     t.equal((await command).result, false);
     t.ok(await until(() => !portal._recovering));
@@ -170,6 +176,19 @@ tap.test('a micro:bit that stopped sending is connected again', async t => {
     portal.uartRead('tm');
     t.ok(await until(() => isConnected(portal).then(value => !value)));
     t.equal(device.gatt.connected, false);
+});
+
+tap.test('a stop after something else came is found too', async t => {
+    const {portal, device} = await connected();
+    device.reply = () => device.connects > 1;
+    const read = portal.uartRead('tm');
+    await wait(50);
+    device.send('!b A\n');
+    t.match((await read).message, /つなぎ直しました/);
+    t.ok(await until(() => !portal._recovering));
+    t.equal(device.connects, 2);
+    t.same(await portal.uartRead('tm'), {result: true, message: '25'});
+    await portal.disconnect();
 });
 
 tap.test('a slow read is not taken for a stop, and a disconnect ends the recovery', async t => {
