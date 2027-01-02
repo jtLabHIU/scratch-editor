@@ -2,7 +2,7 @@
  * @file micro:bit (GATT): a Scratch3 extension for micro:bit V1/V2 through jtS3H
  *      scratch3_jtv2microbit/index.js
  * @module scratch-vm/src/extension/scratch3_jtv2microbit
- * @version 0.2.0+261213a
+ * @version 0.2.1+270103a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
  * @license MIT
  * @copyright (C) 2020-2026 jtLab, Hokkaido Information University
@@ -76,10 +76,10 @@ const MESSAGES = {
     notConnected: 'micro:bitに接続していません。',
     // A V1 hangs when it calibrates while connected, so it is calibrated before connecting.
     v1Calibration: 'micro:bit V1はBluetoothからコンパスを校正できません。' +
-        'Scratchにつなぐ前に、micro:bit本体で校正してください（jtS3Hのmicro:bit (GATT)プログラムのREADMEを参照）。',
+        'Scratchにつなぐ前に、micro:bit本体で校正してください（pxt-jtbricktilesのmicro:bit (GATT)プログラムのREADMEを参照）。',
     uncalibrated: 'コンパスが校正されていません。「コンパスを校正する」を使うか、本体で校正してください。',
     uncalibratedV1: 'コンパスが校正されていません。micro:bit V1は、Scratchにつなぐ前にmicro:bit本体で' +
-        '校正してください（jtS3Hのmicro:bit (GATT)プログラムのREADMEを参照）。',
+        '校正してください（pxt-jtbricktilesのmicro:bit (GATT)プログラムのREADMEを参照）。',
     calibrated: 'コンパスの校正が完了しました。',
     calibrationFailed: 'コンパスの校正に失敗しました。',
     calibrationTimeout: 'コンパスの校正が時間内に完了しませんでした。',
