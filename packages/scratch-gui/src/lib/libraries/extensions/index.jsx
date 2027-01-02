@@ -128,42 +128,20 @@ export default [
     {
         name: (
             <FormattedMessage
-                defaultMessage="micro:bit (GATT)"
-                description="Name for the 'micro:bit (GATT)' extension"
-                id="gui.extension.jtv2microbit.name"
+                defaultMessage="micro:bit (jtUART)"
+                description="Name for the 'micro:bit (jtUART)' extension"
+                id="gui.extension.jtmicrobit.name"
             />
         ),
-        extensionId: 'jtv2microbit',
-        collaborator: 'jtLab, Hokkaido Information University',
-        iconURL: microbitIconURL,
-        insetIconURL: microbitInsetIconURL,
-        description: (
-            <FormattedMessage
-                defaultMessage="micro:bit V1/V2 with the Bluetooth services of your MakeCode program, through jtS3H"
-                description="Description for the 'micro:bit (GATT)' extension"
-                id="gui.extension.jtv2microbit.description"
-            />
-        ),
-        bluetoothRequired: true,
-        featured: true
-    },
-    {
-        name: (
-            <FormattedMessage
-                defaultMessage="micro:bit (UART)"
-                description="Name for the 'micro:bit (UART)' extension"
-                id="gui.extension.jtmicrobituart.name"
-            />
-        ),
-        extensionId: 'jtmicrobituart',
+        extensionId: 'jtmicrobit',
         collaborator: 'jtLab, Hokkaido Information University',
         iconURL: microbitUartIconURL,
         insetIconURL: microbitInsetIconURL,
         description: (
             <FormattedMessage
-                defaultMessage="micro:bit V1/V2 running the jtBrickTiles micro:bit (UART) program, through jtS3H or USB"
-                description="Description for the 'micro:bit (UART)' extension"
-                id="gui.extension.jtmicrobituart.description"
+                defaultMessage="micro:bit V1/V2 with the program of jtBrickTiles, over Bluetooth or USB"
+                description="Description for the 'micro:bit (jtUART)' extension"
+                id="gui.extension.jtmicrobit.description"
             />
         ),
         bluetoothRequired: true,

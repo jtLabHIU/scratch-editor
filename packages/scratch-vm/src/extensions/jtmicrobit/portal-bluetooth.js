@@ -5,7 +5,7 @@
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
  *
- * Reaches a micro:bit running the jtBrickTiles micro:bit (UART) program over its Bluetooth UART service.
+ * Reaches a micro:bit running the jtBrickTiles micro:bit (jtUART) program over its Bluetooth UART service.
  * Web Bluetooth exists only in Chrome and Edge, on a page of https or localhost.
  *
  * The browser asks the user to choose a micro:bit, and it does so only within about 5 seconds after a
@@ -44,8 +44,8 @@ const TEXTS = {
     turnedOff: 'Bluetoothを使えません。パソコンのBluetoothがオンになっているか確認してください。',
     needClick: 'micro:bitを選ぶ画面を出せませんでした。接続するブロックをクリックしてください。',
     unreachable: 'micro:bitに接続できません。電源が入っているか、ほかのパソコンやアプリとつながっていないか確認してください。',
-    noProgram: 'micro:bitに、jtBrickTilesのmicro:bit (UART)のプログラムを書き込んでください。',
-    oldProgram: 'micro:bitのプログラムが古いため接続できません。新しいmicro:bit (UART)のプログラムを書き込んでください。',
+    noProgram: 'micro:bitに、jtBrickTilesのmicro:bit (jtUART)のプログラムを書き込んでください。',
+    oldProgram: 'micro:bitのプログラムが古いため接続できません。新しいmicro:bit (jtUART)のプログラムを書き込んでください。',
     stalled: 'micro:bitの送信が止まったため、つなぎ直しました。'
 };
 

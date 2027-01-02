@@ -1,5 +1,5 @@
 /**
- * @file the portal to a micro:bit, shared by the micro:bit (GATT) and micro:bit (UART) extensions
+ * @file the portal to a micro:bit, shared by the micro:bit (GATT) and micro:bit (jtUART) extensions
  *      jtmicrobit/portal.js
  * @module scratch-vm/src/extension/jtmicrobit/portal
  * @license MIT
@@ -114,7 +114,7 @@ class Portal {
     }
 
     /**
-     * run a command of the jtBrickTiles micro:bit (UART) program
+     * run a command of the jtBrickTiles micro:bit (jtUART) program
      * @param {string} line command and arguments
      * @param {?number} [timeout] ms
      * @returns {Promise<PortalResponse>} the reply; result is false for a reply starting with '?'

@@ -1,13 +1,13 @@
 /**
- * @file micro:bit (UART): a Scratch3 extension for micro:bit V1/V2 through jtS3H, Bluetooth or a USB cable
- *      scratch3_jtmicrobituart/index.js
- * @module scratch-vm/src/extension/scratch3_jtmicrobituart
- * @version 0.3.0+261231a
+ * @file micro:bit (jtUART): a Scratch3 extension for micro:bit V1/V2 through jtS3H, Bluetooth or a USB cable
+ *      scratch3_jtmicrobit/index.js
+ * @module scratch-vm/src/extension/scratch3_jtmicrobit
+ * @version 0.4.0+270102a
  * @author TANAHASHI, Jiro <jt@do-johodai.ac.jp>
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
  *
- * The micro:bit runs the jtBrickTiles micro:bit (UART) program (in pxt-jtbricktiles, microbit/jtbricktiles-uart),
+ * The micro:bit runs the jtBrickTiles micro:bit (jtUART) program (in pxt-jtbricktiles, microbit/jtbricktiles-uart),
  * which runs MakeCode functions for the commands that jtS3H sends over the Bluetooth UART
  * service and reports buttons, gestures and touches as events. A command block returns
  * when the micro:bit has finished it, such as a scrolled text or a tone.
@@ -38,7 +38,7 @@ const BluetoothPortal = require('../jtmicrobit/portal-bluetooth');
 const SerialPortal = require('../jtmicrobit/portal-serial');
 const CommandQueue = require('../jtmicrobit/command-queue');
 
-const EXTENSION_ID = 'jtmicrobituart';
+const EXTENSION_ID = 'jtmicrobit';
 /**
  * the program answers "hi" with one of these, followed by its version; the hex files of jtS3H
  * still have the old name
@@ -99,7 +99,7 @@ const TOUCH_PINS = [0, 1, 2];
 
 const MESSAGES = {
     notConnected: 'micro:bitに接続していません。',
-    noProgram: 'micro:bit (UART)のプログラムが書き込まれていません。' +
+    noProgram: 'micro:bit (jtUART)のプログラムが書き込まれていません。' +
         'jtBrickTilesのフォルダーの microbit/jtbricktiles-uart にあるhexを書き込んでください。',
     v2Only: 'このブロックはmicro:bit V2だけで使えます。',
     badPin: '使えない端子です。',
@@ -158,9 +158,9 @@ const describeError = function (message) {
 const pinItems = list => list.map(number => ({text: `P${number}`, value: String(number)}));
 
 /**
- * micro:bit V1/V2 running the jtBrickTiles micro:bit (UART) program, through jtS3H or a USB cable
+ * micro:bit V1/V2 running the jtBrickTiles micro:bit (jtUART) program, through jtS3H or a USB cable
  */
-class Scratch3jtmicrobituart {
+class Scratch3jtmicrobit {
     constructor (runtime) {
         /**
          * The runtime instantiating this block package.
@@ -272,7 +272,7 @@ class Scratch3jtmicrobituart {
         const menu = (name, defaultValue) => ({type: ArgumentType.STRING, menu: name, defaultValue});
         return {
             id: EXTENSION_ID,
-            name: 'micro:bit (UART)',
+            name: 'micro:bit (jtUART)',
             menuIconURI: menuIconURI,
             blockIconURI: blockIconURI,
             blocks: [
@@ -1073,6 +1073,6 @@ class Scratch3jtmicrobituart {
     }
 }
 
-module.exports = Scratch3jtmicrobituart;
+module.exports = Scratch3jtmicrobit;
 module.exports.noteToFrequency = noteToFrequency;
 module.exports.printable = printable;

@@ -5,8 +5,8 @@ This repository is a modified version of
 jtLab, Hokkaido Information University, has been modifying it since December 2, 2026 for use with
 [jtBrickTiles](https://github.com/jtLabHIU/jtBrickTiles). It is not made, endorsed, or supported by the Scratch Foundation.
 
-The main changes are the jtMesh, jtTello, jtHTTP, and jtV2micro:bit extensions, and the code that connects them to
-[jtS3H](https://github.com/jtLabHIU/s3h). The Git history records the date and content of each change.
+The main changes are the jtMesh, jtTello, jtHTTP, micro:bit (jtUART), and micro:bit (GATT) extensions, and the code that
+connects them to [jtS3H](https://github.com/jtLabHIU/s3h). The Git history records the date and content of each change.
 
 ## License
 
@@ -20,7 +20,7 @@ License below, not to the `LICENSE` files in this repository. jtLab's own code i
 - `packages/scratch-vm/src/extensions/jtmicrobit/*.js`
 - `packages/scratch-vm/src/extensions/scratch3_jthttp/index.js`
 - `packages/scratch-vm/src/extensions/scratch3_jtmesh/index.js`
-- `packages/scratch-vm/src/extensions/scratch3_jtmicrobituart/index.js`
+- `packages/scratch-vm/src/extensions/scratch3_jtmicrobit/index.js`
 - `packages/scratch-vm/src/extensions/scratch3_jttello/index.js`
 - `packages/scratch-vm/src/extensions/scratch3_jtv2microbit/index.js`
 - `packages/scratch-vm/src/io/helper.js`

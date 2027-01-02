@@ -16,8 +16,9 @@ const builtinExtensions = {
     jtmesh: () => require('../extensions/scratch3_jtmesh'),
     jttello: () => require('../extensions/scratch3_jttello'),
     jthttp: () => require('../extensions/scratch3_jthttp'),
+    // Not in the library of the GUI: only a project that uses it loads it.
     jtv2microbit: () => require('../extensions/scratch3_jtv2microbit'),
-    jtmicrobituart: () => require('../extensions/scratch3_jtmicrobituart'),
+    jtmicrobit: () => require('../extensions/scratch3_jtmicrobit'),
     pen: () => require('../extensions/scratch3_pen'),
     wedo2: () => require('../extensions/scratch3_wedo2'),
     music: () => require('../extensions/scratch3_music'),

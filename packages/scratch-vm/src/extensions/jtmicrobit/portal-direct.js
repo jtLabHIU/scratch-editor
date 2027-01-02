@@ -5,7 +5,7 @@
  * @license MIT
  * @copyright (C) 2026 jtLab, Hokkaido Information University
  *
- * Holds one session with a micro:bit running the jtBrickTiles micro:bit (UART) program, whatever
+ * Holds one session with a micro:bit running the jtBrickTiles micro:bit (jtUART) program, whatever
  * carries its lines, and settles connect and disconnect blocks that run at the same time.
  */
 
