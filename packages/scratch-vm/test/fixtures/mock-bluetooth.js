@@ -1,5 +1,5 @@
 /*
- * A micro:bit of Web Bluetooth running the jtBrickTiles micro:bit (UART) program. It is as strict as the real
+ * A micro:bit of Web Bluetooth running the jtBrickTiles micro:bit (jtUART) program. It is as strict as the real
  * ones: one GATT operation at a time, up to 20 bytes in a write, and no check characters.
  */
 const named = (name, message = name) => Object.assign(new Error(message), {name});

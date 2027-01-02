@@ -1,5 +1,5 @@
 const tap = require('tap');
-const Extension = require('../../src/extensions/scratch3_jtmicrobituart');
+const Extension = require('../../src/extensions/scratch3_jtmicrobit');
 const SerialPortal = require('../../src/extensions/jtmicrobit/portal-serial');
 const BluetoothPortal = require('../../src/extensions/jtmicrobit/portal-bluetooth');
 const {MockPort, createSerial} = require('../fixtures/mock-serial');
@@ -78,8 +78,8 @@ const connected = async (t, state, targets) => {
 tap.test('getInfo names the extension and offers MakeCode-like blocks', async t => {
     const {extension} = createExtension(t, {});
     const info = extension.getInfo();
-    t.equal(info.id, 'jtmicrobituart');
-    t.equal(info.name, 'micro:bit (UART)');
+    t.equal(info.id, 'jtmicrobit');
+    t.equal(info.name, 'micro:bit (jtUART)');
     const opcodes = info.blocks.filter(block => typeof block === 'object').map(block => block.opcode);
     for (const opcode of ['displayText', 'setBrightness', 'getLightLevel', 'getSoundLevel', 'whenLogoTouched',
         'whenPinTouched', 'playTone', 'startMelody', 'playSound', 'servoSetPulse', 'setPull']) {
@@ -105,11 +105,11 @@ tap.test('connect checks the program, detects the version and polls events', asy
     state.events = ['b A', 'g shake', 't 1', 'l'];
     await wait(150);
     t.same(hats, [
-        ['jtmicrobituart_whenButtonPressed', {BUTTON: 'A'}],
-        ['jtmicrobituart_whenButtonPressed', {BUTTON: 'any'}],
-        ['jtmicrobituart_whenGesture', {GESTURE: 'shake'}],
-        ['jtmicrobituart_whenPinTouched', {PIN: '1'}],
-        ['jtmicrobituart_whenLogoTouched']
+        ['jtmicrobit_whenButtonPressed', {BUTTON: 'A'}],
+        ['jtmicrobit_whenButtonPressed', {BUTTON: 'any'}],
+        ['jtmicrobit_whenGesture', {GESTURE: 'shake'}],
+        ['jtmicrobit_whenPinTouched', {PIN: '1'}],
+        ['jtmicrobit_whenLogoTouched']
     ]);
     state.connected = false;
     await wait(1200);
@@ -123,7 +123,7 @@ tap.test('connect without the program explains it and disconnects', async t => {
     });
     await extension.connect({NAME: 'pogot'});
     t.equal(extension.isConnected(), false);
-    t.match(extension.lastResponse(), /micro:bit \(UART\)のプログラム/);
+    t.match(extension.lastResponse(), /micro:bit \(jtUART\)のプログラム/);
     t.equal(sent(helper).at(-1), 'disconnect');
 });
 
@@ -209,7 +209,7 @@ tap.test('a V1 shows a text of up to 20 characters', async t => {
 });
 
 tap.test('touch, logo and high-g hats ask the program for their events once', async t => {
-    const block = (opcode, fields) => ({opcode: `jtmicrobituart_${opcode}`, fields});
+    const block = (opcode, fields) => ({opcode: `jtmicrobit_${opcode}`, fields});
     const blocks = {
         a: block('whenPinTouched', {PIN: {value: '2'}}),
         b: block('whenGesture', {GESTURE: {value: '6g'}}),
@@ -223,7 +223,7 @@ tap.test('touch, logo and high-g hats ask the program for their events once', as
 });
 
 tap.test('a V1 polls its state for the hats and starts them on changes', async t => {
-    const block = (opcode, fields) => ({opcode: `jtmicrobituart_${opcode}`, fields});
+    const block = (opcode, fields) => ({opcode: `jtmicrobit_${opcode}`, fields});
     const blocks = {
         a: block('whenPinTouched', {PIN: {value: '2'}}),
         b: block('whenGesture', {GESTURE: {value: 'shake'}})
@@ -244,7 +244,7 @@ tap.test('a V1 polls its state for the hats and starts them on changes', async t
     await poll('11 3 ');
     await poll('01 -1 ');
     await poll('01 0 ');
-    const started = hats.map(([opcode, fields]) => `${opcode.replace('jtmicrobituart_', '')} ${
+    const started = hats.map(([opcode, fields]) => `${opcode.replace('jtmicrobit_', '')} ${
         Object.values(fields || {}).join(',')}`);
     t.same(started, [
         'whenButtonPressed A', 'whenButtonPressed any', 'whenGesture shake',
@@ -303,7 +303,7 @@ tap.test('commands waiting for a V1 are dropped on a disconnect', async t => {
 });
 
 tap.test('a V1 does not poll its state without button and gesture hats', async t => {
-    const blocks = {a: {opcode: 'jtmicrobituart_whenPinTouched', fields: {PIN: {value: '2'}}}};
+    const blocks = {a: {opcode: 'jtmicrobit_whenPinTouched', fields: {PIN: {value: '2'}}}};
     const {extension, helper} = await connected(t, {model: MODEL_V1}, [{isOriginal: true, blocks: {_blocks: blocks}}]);
     await extension._watchEvents();
     t.equal(await extension._pollState(), null);
@@ -345,7 +345,7 @@ tap.test('a micro:bit on a USB cable works without jtS3H', async t => {
     t.ok(port.ran.includes('o 1 2'));
     port.sendLines('!b A');
     await wait(100);
-    t.same(hats[0], ['jtmicrobituart_whenButtonPressed', {BUTTON: 'A'}]);
+    t.same(hats[0], ['jtmicrobit_whenButtonPressed', {BUTTON: 'A'}]);
     await extension.disconnect();
     t.equal(extension.isConnected(), false);
     t.equal(port.readable, null);
@@ -372,7 +372,7 @@ tap.test('messages go both ways, one hat for each', async t => {
     t.equal(port.ran.at(-1), `m hello ? ${'x'.repeat(42)}`);
     port.sendLines('!m one two', '!m ', '!m three');
     await wait(250);
-    t.same(hats, Array(3).fill('jtmicrobituart_whenMessageReceived'));
+    t.same(hats, Array(3).fill('jtmicrobit_whenMessageReceived'));
     t.same(texts, ['one two', '', 'three']);
     t.equal(extension.getMessage(), 'three');
 });
@@ -386,8 +386,8 @@ tap.test('messages need a USB cable', async t => {
 
 tap.test('a V1 on a USB cable has events, the light sensor, the compass, touches and long texts', async t => {
     const blocks = {
-        a: {opcode: 'jtmicrobituart_whenPinTouched', fields: {PIN: {value: '2'}}},
-        b: {opcode: 'jtmicrobituart_whenLogoTouched', fields: {}}
+        a: {opcode: 'jtmicrobit_whenPinTouched', fields: {PIN: {value: '2'}}},
+        b: {opcode: 'jtmicrobit_whenLogoTouched', fields: {}}
     };
     const {extension, hats, port} = createUsb(t, {program: 'jtBrickTiles-uart 4 V1'}, null,
         [{isOriginal: true, blocks: {_blocks: blocks}}]);
@@ -405,7 +405,7 @@ tap.test('a V1 on a USB cable has events, the light sensor, the compass, touches
     t.match(extension.lastResponse(), /V2だけ/);
     port.sendLines('!t 2');
     await wait(100);
-    t.same(hats, [['jtmicrobituart_whenPinTouched', {PIN: '2'}]]);
+    t.same(hats, [['jtmicrobit_whenPinTouched', {PIN: '2'}]]);
     t.equal(port.ran.filter(line => line === 'tw 2').length, 1);
     t.notOk(port.ran.includes('lw'));
     t.notOk(port.ran.includes('st'));
@@ -500,7 +500,7 @@ tap.test('events and a lost link over Bluetooth from the browser', async t => {
     await extension.connect({NAME: ''});
     device.send('!b A\n');
     await wait(100);
-    t.same(hats[0], ['jtmicrobituart_whenButtonPressed', {BUTTON: 'A'}]);
+    t.same(hats[0], ['jtmicrobit_whenButtonPressed', {BUTTON: 'A'}]);
     device.drop();
     await wait(1200);
     t.equal(extension.isConnected(), false);

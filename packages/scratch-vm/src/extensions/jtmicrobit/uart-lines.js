@@ -1,5 +1,5 @@
 /**
- * @file the lines exchanged with the jtBrickTiles micro:bit (UART) program
+ * @file the lines exchanged with the jtBrickTiles micro:bit (jtUART) program
  *      jtmicrobit/uart-lines.js
  * @module scratch-vm/src/extension/jtmicrobit/uart-lines
  * @license MIT
@@ -140,7 +140,7 @@ class UartLines {
         const waiter = this._waiting.get(id);
         if (!waiter) return;
         const value = line.slice(id.length + 1);
-        if (value.startsWith('?')) waiter.finish(false, value.slice(1) || 'micro:bit (UART) refused the command.');
+        if (value.startsWith('?')) waiter.finish(false, value.slice(1) || 'micro:bit (jtUART) refused the command.');
         else waiter.finish(true, value);
     }
 
@@ -197,7 +197,7 @@ class UartLines {
                 resolve({result, message});
             };
             replyTimer = setTimeout(
-                () => finish(false, `micro:bit (UART) did not reply: ${body}`),
+                () => finish(false, `micro:bit (jtUART) did not reply: ${body}`),
                 timeout === null ? REPLY_TIMEOUT : timeout
             );
             const resendLater = () => {

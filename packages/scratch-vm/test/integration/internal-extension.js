@@ -175,7 +175,7 @@ test('load jtV2microbit separately from jtMesh', async t => {
     }
 });
 
-test('load micro:bit (UART) next to micro:bit (GATT)', async t => {
+test('load micro:bit (jtUART) next to micro:bit (GATT)', async t => {
     const vm = new VirtualMachine();
     const requests = [];
     vm.runtime.ioDevices.helper.isOpen = () => true;
@@ -185,12 +185,12 @@ test('load micro:bit (UART) next to micro:bit (GATT)', async t => {
     };
     try {
         vm.extensionManager.loadExtensionIdSync('jtv2microbit');
-        vm.extensionManager.loadExtensionIdSync('jtmicrobituart');
-        t.ok(vm.extensionManager.isExtensionLoaded('jtmicrobituart'));
-        const connect = vm.runtime.getOpcodeFunction('jtmicrobituart_connect');
-        t.type(vm.runtime.getOpcodeFunction('jtmicrobituart_playTone'), 'function');
+        vm.extensionManager.loadExtensionIdSync('jtmicrobit');
+        t.ok(vm.extensionManager.isExtensionLoaded('jtmicrobit'));
+        const connect = vm.runtime.getOpcodeFunction('jtmicrobit_connect');
+        t.type(vm.runtime.getOpcodeFunction('jtmicrobit_playTone'), 'function');
         t.equal(await connect({NAME: 'pogot'}), undefined);
-        t.equal(vm.runtime.getOpcodeFunction('jtmicrobituart_lastResponse')(), 'Device not found');
+        t.equal(vm.runtime.getOpcodeFunction('jtmicrobit_lastResponse')(), 'Device not found');
         t.same(requests, [
             ['disconnect', 'microbit', 'sync', null],
             ['connect BBC micro:bit [pogot]', 'microbit', 'sync', 60000]

@@ -1,12 +1,12 @@
 /**
- * @file things shared by the micro:bit (GATT) and micro:bit (UART) extensions
+ * @file things shared by the micro:bit (GATT) and micro:bit (jtUART) extensions
  *      jtmicrobit/common.js
  * @module scratch-vm/src/extension/jtmicrobit/common
  * @license MIT
  * @copyright (C) 2020-2026 jtLab, Hokkaido Information University
  *
  * The jtmicrobit folder is not an extension: it holds the parts that the micro:bit (GATT)
- * extension (scratch3_jtv2microbit) and the micro:bit (UART) extension (scratch3_jtmicrobituart)
+ * extension (scratch3_jtv2microbit) and the micro:bit (jtUART) extension (scratch3_jtmicrobit)
  * share, such as the portals to the micro:bit and the command queue.
  */
 
